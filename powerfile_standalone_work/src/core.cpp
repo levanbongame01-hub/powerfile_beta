@@ -152,12 +152,19 @@ void encode_block(std::ostream& out, const std::vector<uint8_t>& bytes) {
     }
     // Exact binary decomposition: always reconstructs the block exactly.
     // It is a correctness fallback, NOT a proof of minimum k.
-    cpp_int remaining=n;
-    while (remaining!=0) {
-        const unsigned bit=boost::multiprecision::lsb(remaining);
-        if (bit==0) write_record(out,1,1);
-        else write_record(out,2,static_cast<uint32_t>(bit));
-        remaining &= (remaining-1);
+    // Scan the already padded big-endian byte block directly. This is
+    // equivalent to the binary expansion, but avoids repeated large-integer
+    // subtraction (which is prohibitively expensive for dense random blocks).
+    for (size_t byte_index=0; byte_index<bytes.size(); ++byte_index) {
+        const uint8_t byte=bytes[byte_index];
+        if (byte==0) continue;
+        for (int bit_in_byte=7; bit_in_byte>=0; --bit_in_byte) {
+            if ((byte & static_cast<uint8_t>(1u<<bit_in_byte))==0) continue;
+            const uint64_t bit_index=(static_cast<uint64_t>(bytes.size()-1-byte_index)*8u)
+                                     + static_cast<unsigned>(bit_in_byte);
+            if (bit_index==0) write_record(out,1,1);
+            else write_record(out,2,static_cast<uint32_t>(bit_index));
+        }
     }
 }
 std::vector<uint8_t> integer_to_padded_block(const cpp_int& value, uint64_t valid_bits, uint32_t padding) {
