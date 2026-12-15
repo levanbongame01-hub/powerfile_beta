@@ -8,7 +8,7 @@
 int main(int argc,char** argv) {
     if (argc!=4 && argc!=5) {
         std::cerr << "PowerFile format v1\n"
-                  << "  powerfile encode <source> <destination.pwf>\n"
+                  << "  powerfile encode <source> <destination.pwf> [seconds-per-block]\n"
                   << "  powerfile decode <source.pwf> <restored-file>\n"
                   << "Lưu ý: tệp đích phải chưa tồn tại; chương trình không ghi đè.\n";
         return 2;
