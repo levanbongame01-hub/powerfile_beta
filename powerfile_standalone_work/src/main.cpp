@@ -200,18 +200,9 @@ static EncodedBlock encode_block(const std::vector<uint8_t>& bytes, const Search
 
     const auto started = std::chrono::steady_clock::now();
     const uint32_t bitlen = boost::multiprecision::msb(n) + 1;
-    if (bitlen > 4096) {
-        std::cerr << "\n[PowerFile] Khoi lon hon 4096 bit: bo giai LAG hien tai chua toi uu cho khoi 2^24 bit; dung fallback exact an toan.\n";
-        cpp_int remaining = n;
-        while (remaining != 0) {
-            const unsigned bit = boost::multiprecision::lsb(remaining);
-            const uint32_t b = bit == 0 ? 1u : 2u;
-            const uint32_t e = bit == 0 ? 1u : bit;
-            result.records.push_back((static_cast<uint64_t>(b) << 32) | e);
-            remaining &= (remaining - 1);
-        }
-        return result;
-    }
+    // Large blocks also enter the configured exact-candidate search. This
+    // alpha still has a limited candidate engine; if its implemented stages
+    // finish without a witness, the binary fallback below preserves data.
     uint64_t tested = 0, last_exp = 0;
     uint32_t base = 0, exponent = 0, linear = 0;
     std::cerr << "\n[PowerFile] Tim kiem luy thua exact; cua so dau "
