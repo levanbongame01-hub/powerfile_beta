@@ -100,7 +100,7 @@ void start_worker(bool encode,const std::filesystem::path& source,const std::fil
     EnableWindow(g_encode_button,FALSE); EnableWindow(g_decode_button,FALSE);
     EnableWindow(g_cancel_button,TRUE);
     set_status(encode?L"Đang phân rã dữ liệu...":L"Đang hợp nhất và khôi phục tệp gốc...");
-    g_worker=std::thread([encode,source,destination]() {
+    g_worker=std::thread([encode,source,destination,optimization_seconds]() {
         DoneMessage done{encode,false,{}};
         try {
             powerfile::Options options;
