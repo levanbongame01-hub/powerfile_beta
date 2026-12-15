@@ -2455,3 +2455,38 @@ Người dùng yêu cầu bổ sung rõ vào định hướng dự án rằng **
 - **CHƯA KIỂM THỬ:** Chưa có benchmark/chứng minh mới; không có tuyên bố solver đã hoàn thành.
 - **BƯỚC TIẾP THEO:** Đối chiếu source và các gói nghiên cứu cũ với mục tiêu mục 14 trước khi quyết định thiết kế/viết tiếp solver.
 
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Xác nhận tìm k theo ngân sách thời gian, mặc định 5 giây)
+
+## 42. Tìm kiếm k theo thời gian — mô hình Anytime Optimization
+
+Người dùng xác nhận không nên buộc phần mềm chờ đến khi tìm được/chứng minh được k_min vì thời gian có thể kéo dài không xác định. Thay vào đó, PowerFile cần tối ưu chất lượng nghiệm theo ngân sách thời gian do người dùng chọn.
+
+### 42.1. Yêu cầu đã xác nhận
+
+- Giao diện tìm kiếm k cho phép tùy chỉnh thời gian.
+- Ngân sách mặc định là **5 giây**.
+- Người dùng có thể chọn mốc khác, ví dụ 10 giây hoặc thời gian tùy chỉnh.
+- Solver cần tìm nghiệm tốt nhanh, sau đó tiếp tục thử các phương án để cải thiện k trong thời gian còn lại.
+- Khi hết thời gian, trả về nghiệm hợp lệ tốt nhất đã tìm được; không bắt người dùng chờ vô hạn để chứng minh k_min.
+- Nếu chứng minh được tối ưu trước hạn thì báo OPTIMAL_PROVEN; nếu chưa chứng minh thì báo BEST_FOUND hoặc INCOMPLETE đúng thực tế.
+- Thời gian tìm kiếm dài hơn thường tăng cơ hội cải thiện k hoặc chứng minh tối ưu, nhưng không bảo đảm k luôn giảm theo từng mốc và không bảo đảm tìm được k_min.
+
+### 42.2. Định hướng thuật toán
+
+- Áp dụng mô hình Anytime Optimization, giữ incumbent/BEST_K trong toàn bộ quá trình.
+- Phối hợp tham lam để có nghiệm ban đầu nhanh với multi-candidate/LAG, local improvement, backtracking, Meet-in-the-Middle, Branch and Bound và các phương pháp phù hợp khác.
+- Ưu tiên tiếp tục từ nghiệm/trạng thái tìm kiếm trước khi người dùng tăng thời gian, nếu có thể lưu checkpoint hiệu quả.
+- Hết thời gian phải dừng an toàn; mọi nghiệm được chấp nhận vẫn phải xác minh bằng Big Integer chính xác.
+
+### 42.3. Đồng bộ và trạng thái
+
+- **ĐÃ THỰC HIỆN:** Đọc SPEC.md và NHAT_KY_GPT.md trên main trước khi cập nhật.
+- **ĐÃ THỰC HIỆN:** Bổ sung SPEC mục 15 về ngân sách thời gian, mô hình anytime và giao diện mặc định 5 giây.
+- **ĐÃ THỰC HIỆN:** Bổ sung mục 42 vào nhật ký GPT.
+- **CHƯA THỰC HIỆN:** Chưa thay đổi mã nguồn solver hoặc GUI; chưa có bộ điều phối thời gian/checkpoint.
+- **CHƯA KIỂM THỬ:** Chưa benchmark 5/10/30 giây; chưa xác nhận mức cải thiện k thực tế theo thời gian.
+- **BƯỚC TIẾP THEO:** Khi triển khai solver, xây dựng cơ chế tìm nghiệm ban đầu nhanh, cải thiện liên tục, dừng theo deadline và báo trạng thái chứng minh trung thực.
