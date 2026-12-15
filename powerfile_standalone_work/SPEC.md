@@ -488,3 +488,42 @@ Header phiên bản 1 dùng uint64 cho OriginalBitLength và BlockCount. Origina
 - 10 GiB = 10,737,418,240 byte = 85,899,345,920 bit = đúng 5,120 block; padding bằng 0.
 
 Kích thước tệp lớn không làm tràn Header trong giới hạn uint64 nói trên. Mọi đầu vào vượt giới hạn phải bị từ chối an toàn trước khi bắt đầu mã hóa.
+
+
+## 12. Giao diện ứng dụng Windows — quyết định đã được người dùng xác nhận
+
+**Trạng thái:** ĐÃ XÁC NHẬN ngày 15-12-2026. Phần này bổ sung và giải quyết mục quyết định còn mở về GUI/CLI ở mục 9.5. CLI có thể được giữ làm công cụ phụ trợ/automation, nhưng sản phẩm người dùng chính phải có giao diện cửa sổ Windows.
+
+### 12.1. Chọn tệp và nơi lưu
+
+- Ứng dụng phải có giao diện chọn tệp nguồn để phân rã/mã hóa.
+- Khi hợp nhất/giải mã tệp PowerFile để khôi phục tệp gốc, ứng dụng **bắt buộc cho người dùng chọn nơi lưu và tên tệp đầu ra** bằng hộp thoại Save As hoặc giao diện tương đương.
+- Không tự động ghi đè tệp nguồn hoặc một tệp đầu ra đang tồn tại mà không có xác nhận rõ ràng của người dùng.
+- Đường dẫn đích phải được xác nhận trước khi bắt đầu ghi kết quả. Việc giải mã vẫn phải ghi vào tệp tạm, xác minh hoàn tất rồi mới công bố/đổi tên thành tệp đích theo quy tắc an toàn tại mục 11.7.
+- Nếu người dùng hủy hộp thoại chọn nơi lưu, tác vụ giải mã không được bắt đầu.
+
+### 12.2. Thanh tiến trình phân rã/mã hóa
+
+- Khi phân rã tệp nguồn thành định dạng PowerFile, giao diện phải hiển thị thanh tiến trình riêng.
+- Hiển thị tối thiểu: phần trăm hoàn thành, số block đã xử lý/tổng số block, giai đoạn hiện tại và trạng thái tác vụ.
+- Khi có thể đo chính xác tiến độ theo block, phần trăm phải dựa trên số block đã hoàn tất; không hiển thị phần trăm giả tạo.
+- Trong lúc solver đang xử lý một block, giao diện có thể hiển thị trạng thái/giai đoạn con và thời gian đã chạy; nếu chưa đo được tiến độ nội bộ thì dùng chỉ báo hoạt động thay vì bịa phần trăm.
+
+### 12.3. Thanh tiến trình hợp nhất/giải mã
+
+- Khi hợp nhất/giải mã tệp PowerFile để khôi phục tệp gốc, giao diện phải hiển thị thanh tiến trình riêng.
+- Hiển thị tối thiểu: phần trăm hoàn thành, số block đã giải mã/ghi xong trên tổng số block, giai đoạn hiện tại và trạng thái tác vụ.
+- Tiến độ chỉ tăng khi block đã được xác minh và ghi an toàn vào tệp tạm; chỉ báo hoàn tất sau khi kiểm tra kích thước đầu ra khớp Header và tệp đích được công bố thành công.
+
+### 12.4. Trạng thái và lỗi
+
+- Giao diện phải phân biệt đang chờ, đang chạy, đang xác minh, hoàn tất, người dùng đã hủy và thất bại.
+- Khi có lỗi, hiển thị thông báo đủ rõ để người dùng biết tác vụ không hoàn tất; không để tệp tạm dở dang bị hiểu nhầm là tệp gốc hợp lệ.
+- Tiến trình GUI không được làm treo cửa sổ; xử lý nền phải cập nhật giao diện an toàn.
+
+### 12.5. Trạng thái quyết định
+
+- **ĐÃ XÁC NHẬN:** Ứng dụng Windows có giao diện cửa sổ.
+- **ĐÃ XÁC NHẬN:** Người dùng phải chọn nơi lưu/tên tệp khi giải mã để khôi phục tệp gốc.
+- **ĐÃ XÁC NHẬN:** Có thanh tiến trình phân rã/mã hóa và thanh tiến trình hợp nhất/giải mã.
+- **CHƯA CHỐT:** Ngôn ngữ hiển thị, phong cách giao diện, bố cục chi tiết và bộ công nghệ GUI. Các chi tiết này sẽ được chọn trong thiết kế triển khai, ưu tiên ứng dụng Windows standalone, dễ dùng và không yêu cầu người dùng cài công cụ phát triển.
