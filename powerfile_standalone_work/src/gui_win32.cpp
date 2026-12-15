@@ -13,6 +13,9 @@
 #include <memory>
 #include <vector>
 #include <utility>
+#include <cwchar>
+#include <cstdint>
+#include <limits>
 
 #pragma comment(lib,"comctl32.lib")
 #pragma comment(lib,"comdlg32.lib")
@@ -22,13 +25,13 @@ constexpr wchar_t kClassName[]=L"PowerFileMainWindow";
 constexpr UINT WM_POWERFILE_PROGRESS=WM_APP+10;
 constexpr UINT WM_POWERFILE_DONE=WM_APP+11;
 enum : int { IDC_SOURCE=100, IDC_BROWSE, IDC_ENCODE, IDC_DECODE, IDC_CANCEL,
-             IDC_ENCODE_BAR, IDC_DECODE_BAR, IDC_ENCODE_TEXT, IDC_DECODE_TEXT, IDC_STATUS };
+             IDC_ENCODE_BAR, IDC_DECODE_BAR, IDC_ENCODE_TEXT, IDC_DECODE_TEXT, IDC_STATUS, IDC_TIME_EDIT };
 
 struct ProgressMessage { bool encode; powerfile::Progress progress; };
 struct DoneMessage { bool encode; bool success; std::wstring message; };
 
 HWND g_window{},g_source{},g_status{},g_encode_bar{},g_decode_bar{};
-HWND g_encode_text{},g_decode_text{},g_encode_button{},g_decode_button{},g_cancel_button{};
+HWND g_encode_text{},g_decode_text{},g_encode_button{},g_decode_button{},g_cancel_button{},g_time_edit{};
 std::thread g_worker;
 std::atomic_bool g_cancel{false};
 bool g_busy=false;
@@ -90,7 +93,7 @@ void update_progress(const ProgressMessage& m) {
     }
     set_status(utf8_to_wide(p.message));
 }
-void start_worker(bool encode,const std::filesystem::path& source,const std::filesystem::path& destination) {
+void start_worker(bool encode,const std::filesystem::path& source,const std::filesystem::path& destination,uint32_t optimization_seconds) {
     if(g_busy) return;
     if(g_worker.joinable()) g_worker.join();
     g_cancel.store(false); g_busy=true;
@@ -102,6 +105,7 @@ void start_worker(bool encode,const std::filesystem::path& source,const std::fil
         try {
             powerfile::Options options;
             options.cancel=&g_cancel;
+            options.optimization_time_seconds=optimization_seconds;
             options.progress=[encode](const powerfile::Progress& p) {
                 auto* message=new ProgressMessage{encode,p};
                 if(!PostMessageW(g_window,WM_POWERFILE_PROGRESS,0,reinterpret_cast<LPARAM>(message))) delete message;
@@ -120,6 +124,15 @@ void start_worker(bool encode,const std::filesystem::path& source,const std::fil
 }
 void begin_encode() {
     if(g_busy) return;
+    wchar_t time_buffer[64]{};
+    GetWindowTextW(g_time_edit,time_buffer,64);
+    wchar_t* time_end=nullptr;
+    const unsigned long parsed=std::wcstoul(time_buffer,&time_end,10);
+    if(time_end==time_buffer || *time_end!=L'\0' || parsed==0 || parsed>std::numeric_limits<uint32_t>::max()) {
+        MessageBoxW(g_window,L"Hãy nhập thời gian tối ưu là số nguyên dương (giây cho mỗi block).",L"PowerFile",MB_ICONWARNING|MB_OK);
+        return;
+    }
+    const uint32_t optimization_seconds=static_cast<uint32_t>(parsed);
     std::wstring source=selected_source();
     if(source.empty()&&!open_dialog(source,false)) return;
     SetWindowTextW(g_source,source.c_str());
@@ -127,7 +140,7 @@ void begin_encode() {
     if(!save_dialog(destination,true)) return;
     SendMessageW(g_encode_bar,PBM_SETPOS,0,0);
     SetWindowTextW(g_encode_text,L"Đang chờ...");
-    start_worker(true,source,destination);
+    start_worker(true,source,destination,optimization_seconds);
 }
 void begin_decode() {
     if(g_busy) return;
@@ -138,7 +151,7 @@ void begin_decode() {
     if(!save_dialog(destination,false)) return;
     SendMessageW(g_decode_bar,PBM_SETPOS,0,0);
     SetWindowTextW(g_decode_text,L"Đang chờ...");
-    start_worker(false,source,destination);
+    start_worker(false,source,destination,5);
 }
 void add_control(HWND parent,const wchar_t* klass,const wchar_t* text,DWORD style,int id,int x,int y,int w,int h) {
     CreateWindowExW(0,klass,text,WS_CHILD|WS_VISIBLE|style,x,y,w,h,parent,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);
@@ -152,17 +165,20 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp) {
         add_control(hwnd,L"BUTTON",L"Chọn tệp...",BS_PUSHBUTTON,IDC_BROWSE,620,18,115,28);
         add_control(hwnd,L"BUTTON",L"PHÂN RÃ / MÃ HÓA",BS_PUSHBUTTON,IDC_ENCODE,20,66,345,42);
         add_control(hwnd,L"BUTTON",L"HỢP NHẤT / KHÔI PHỤC",BS_PUSHBUTTON,IDC_DECODE,390,66,345,42);
-        add_control(hwnd,L"STATIC",L"Tiến trình phân rã:",0,0,20,130,200,22);
-        g_encode_bar=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,20,155,715,22,hwnd,reinterpret_cast<HMENU>(IDC_ENCODE_BAR),GetModuleHandleW(nullptr),nullptr);
+        add_control(hwnd,L"STATIC",L"Thời gian tối ưu k (giây/block):",0,0,20,120,250,24);
+        g_time_edit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",L"5",WS_CHILD|WS_VISIBLE|ES_NUMBER|ES_AUTOHSCROLL,275,116,90,28,hwnd,reinterpret_cast<HMENU>(IDC_TIME_EDIT),GetModuleHandleW(nullptr),nullptr);
+        add_control(hwnd,L"STATIC",L"Mặc định 5 giây; tăng thời gian để thử thêm phương án.",0,0,380,120,355,24);
+        add_control(hwnd,L"STATIC",L"Tiến trình phân rã:",0,0,20,160,200,22);
+        g_encode_bar=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,20,185,715,22,hwnd,reinterpret_cast<HMENU>(IDC_ENCODE_BAR),GetModuleHandleW(nullptr),nullptr);
         SendMessageW(g_encode_bar,PBM_SETRANGE32,0,10000);
-        g_encode_text=CreateWindowExW(0,L"STATIC",L"Chưa bắt đầu",WS_CHILD|WS_VISIBLE,20,181,715,24,hwnd,reinterpret_cast<HMENU>(IDC_ENCODE_TEXT),GetModuleHandleW(nullptr),nullptr);
-        add_control(hwnd,L"STATIC",L"Tiến trình hợp nhất:",0,0,20,220,200,22);
-        g_decode_bar=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,20,245,715,22,hwnd,reinterpret_cast<HMENU>(IDC_DECODE_BAR),GetModuleHandleW(nullptr),nullptr);
+        g_encode_text=CreateWindowExW(0,L"STATIC",L"Chưa bắt đầu",WS_CHILD|WS_VISIBLE,20,211,715,24,hwnd,reinterpret_cast<HMENU>(IDC_ENCODE_TEXT),GetModuleHandleW(nullptr),nullptr);
+        add_control(hwnd,L"STATIC",L"Tiến trình hợp nhất:",0,0,20,250,200,22);
+        g_decode_bar=CreateWindowExW(0,PROGRESS_CLASSW,L"",WS_CHILD|WS_VISIBLE,20,275,715,22,hwnd,reinterpret_cast<HMENU>(IDC_DECODE_BAR),GetModuleHandleW(nullptr),nullptr);
         SendMessageW(g_decode_bar,PBM_SETRANGE32,0,10000);
-        g_decode_text=CreateWindowExW(0,L"STATIC",L"Chưa bắt đầu",WS_CHILD|WS_VISIBLE,20,271,715,24,hwnd,reinterpret_cast<HMENU>(IDC_DECODE_TEXT),GetModuleHandleW(nullptr),nullptr);
-        g_status=CreateWindowExW(0,L"STATIC",L"Sẵn sàng. Tệp đích sẽ không bị ghi đè.",WS_CHILD|WS_VISIBLE,20,315,715,30,hwnd,reinterpret_cast<HMENU>(IDC_STATUS),GetModuleHandleW(nullptr),nullptr);
+        g_decode_text=CreateWindowExW(0,L"STATIC",L"Chưa bắt đầu",WS_CHILD|WS_VISIBLE,20,301,715,24,hwnd,reinterpret_cast<HMENU>(IDC_DECODE_TEXT),GetModuleHandleW(nullptr),nullptr);
+        g_status=CreateWindowExW(0,L"STATIC",L"Sẵn sàng. Tệp đích sẽ không bị ghi đè.",WS_CHILD|WS_VISIBLE,20,345,715,30,hwnd,reinterpret_cast<HMENU>(IDC_STATUS),GetModuleHandleW(nullptr),nullptr);
         g_encode_button=GetDlgItem(hwnd,IDC_ENCODE); g_decode_button=GetDlgItem(hwnd,IDC_DECODE);
-        g_cancel_button=CreateWindowExW(0,L"BUTTON",L"DỪNG SAU BLOCK HIỆN TẠI",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,20,355,715,32,hwnd,reinterpret_cast<HMENU>(IDC_CANCEL),GetModuleHandleW(nullptr),nullptr);
+        g_cancel_button=CreateWindowExW(0,L"BUTTON",L"DỪNG SAU BLOCK HIỆN TẠI",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,20,390,715,32,hwnd,reinterpret_cast<HMENU>(IDC_CANCEL),GetModuleHandleW(nullptr),nullptr);
         EnableWindow(g_cancel_button,FALSE);
         return 0;
     }
@@ -209,7 +225,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE, PWSTR,int show) {
     wc.hCursor=LoadCursorW(nullptr,IDC_ARROW); wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
     if(!RegisterClassExW(&wc)) return 1;
     HWND hwnd=CreateWindowExW(0,kClassName,L"PowerFile — Phân rã và khôi phục dữ liệu",WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
-        CW_USEDEFAULT,CW_USEDEFAULT,780,445,nullptr,nullptr,instance,nullptr);
+        CW_USEDEFAULT,CW_USEDEFAULT,780,480,nullptr,nullptr,instance,nullptr);
     if(!hwnd)return 1;
     ShowWindow(hwnd,show); UpdateWindow(hwnd);
     MSG message{};
