@@ -67,3 +67,10 @@ Source changes added after the original test report:
 - Previous Windows run 49527130775 compiled the GUI, CLI and test executable, but CTest failed with a segmentation fault.
 - A decoder fix now avoids passing an all-zero limb range to Boost import_bits; this is also a performance improvement for zero-heavy blocks.
 - The latest CI run must be checked after the full solver integration. No Windows pass or production-ready claim is made until that run completes.
+
+
+## CI verification update — run 49529867245
+
+Tested source commit: c2837589f232f6daa2d94440341a58f357f66a10.
+Linux job: PASS — CMake configure, build, and CTest all succeeded. CTest passed 1/1 test target; the test executable completed in 0.21 seconds (0.25 seconds total test time). This includes the new direct solver tests and the existing exact round-trip/format validation fixtures.
+Windows job: IN_PROGRESS at the time of this report. The prior Windows CTest segmentation fault fix is included in this source commit, but Windows build/test has not yet been confirmed. No Windows pass is claimed.
