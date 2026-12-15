@@ -26,3 +26,12 @@
 - Added optional `Options::diagnostic` callback (disabled by default), internal checkpoints around encode/decode/temporary-output operations, and enabled it only for fixture 0.
 - Commits: `7ad4e20374f4c413b44ee0cc849637403bf709cc`, `01d7bdca27a08fd5b7dcd160d825c59f4d3151ec`, `d74edf268fce963903ca9eee3ea77507f04062e5`.
 - This is diagnostic instrumentation, not a confirmed fix. Windows CI after instrumentation is pending; do not claim Windows CTest passes.
+
+## Windows round-trip comparison stack fix — 2026-12-15
+
+- Latest inspected Windows log, workflow run `49540272776`: solver unit checks passed; empty-file fixture passed source creation and reached `encode: internal decode returned`, then the process SegFaulted before the comparison-return checkpoint.
+- Source inspection found `files_equal()` allocated two local 1 MiB `std::array` buffers (2 MiB total) on the stack. This is consistent with a Windows stack overflow at function entry, while Linux passed with a larger default stack.
+- Fix committed to `main`: `a3382e2945ede391e8a19b4c11c65d8964c52531`. The two buffers now use heap-backed `std::vector<char>`; buffer size and byte-for-byte comparison semantics are unchanged.
+- Existing empty-file round-trip fixture exercises this path and remains enabled. No verification step or test was removed.
+- **Status: FIX IMPLEMENTED, CI NOT YET VERIFIED.** Await Windows and Linux Configure/Build/CTest for the new commit. If Windows still fails, use the existing DIAG checkpoints to continue investigation.
+- Solver performance benchmarks, manual GUI testing, and installer/install-uninstall validation remain outstanding. No Beta release is claimed.
