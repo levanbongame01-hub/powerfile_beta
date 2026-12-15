@@ -297,3 +297,35 @@
 
 - Nội dung mục 57 được ghi vào NHAT_KY_GPT.md, TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
 - Sau khi cập nhật, phải đọc lại độc lập cả ba tệp và kiểm tra comment Issue để xác nhận đồng bộ.
+
+
+## 58. Bổ sung micro-timing từng thao tác I/O của Decoder trên Windows — 15-12-2026
+
+### 58.1. Source inspection và thay đổi điều tra
+
+- Đọc lại SPEC.md và toàn bộ NHAT_KY_GPT.md trước khi tiếp tục.
+- Đọc lại source hiện tại của Decoder. Vòng lặp block cuối kiểm tra EOF bằng `in.peek()`, rồi gọi `get_u64(in)`; hàm này thực hiện `in.read(..., 8)` và kiểm tra `gcount()==8`.
+- Đã thêm instrumentation chỉ hoạt động khi `Options.diagnostic` được cấu hình; ứng dụng bình thường không bật callback nên không phát sinh log micro-timing.
+- Với từng vòng lặp, log riêng thời gian `peek()` và `get_u64()/read()`, giá trị peek, `rdstate()`, `gcount()`, số vòng gọi và tổng thời gian từng loại thao tác.
+- Không gọi `tellg()` trong instrumentation để tránh đưa thêm một thao tác định vị stream vào phép đo và làm nhiễu kết quả.
+- Commit source: `73bc778e0c0bed5776b92f6d079b163089ec32c2`.
+
+### 58.2. Mục tiêu phân biệt
+
+- Nếu `peek()` chậm: tập trung vào sentry/streambuf/EOF path của MSVC runtime hoặc tương tác filesystem.
+- Nếu `read()` chậm: tập trung vào đọc đủ 8 byte, stream buffer và lớp filesystem/filter của Windows.
+- Nếu cả hai đều nhanh nhưng tổng vùng vẫn chậm: cần mở rộng đo sang callback/logging hoặc thao tác khác trong vòng lặp; không kết luận trước.
+- So sánh số lần gọi dự kiến với số bản ghi thực tế; fixture solver integration có archive 48 byte, Header 32 byte và 2 record, nên final-block loop chỉ cần 3 lần peek (hai record và EOF) cùng 2 lần read.
+
+### 58.3. Giới hạn và trạng thái kiểm thử
+
+- **ĐÃ THỰC HIỆN:** Thêm micro-timing chẩn đoán riêng cho từng peek/read và summary.
+- **CHƯA KIỂM THỬ:** Chưa có kết quả Windows/Linux CI trên commit instrumentation tại thời điểm ghi mục này.
+- **CHƯA XÁC ĐỊNH:** Chưa biết peek hay read là thao tác gây chậm; không có bản sửa hiệu năng ở commit này.
+- Bước kế tiếp: lấy log từng call từ Windows và Linux; dựa trên dữ liệu thực tế mới quyết định dùng buffered read, đọc theo kích thước file hoặc phương án khác. Phải giữ phát hiện separator cuối, EOF, truncated 64-bit record, kiểm tra trailing data và round-trip byte-for-byte.
+- Không thay đổi định dạng archive, không giảm fixture, không bỏ xác minh.
+
+### 58.4. Đồng bộ và phát hành
+
+- Nội dung điều tra được đồng bộ vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- Trạng thái PowerFile vẫn là development build; chưa tuyên bố Beta hoàn thành.
