@@ -32,7 +32,7 @@ int main() {
         require(near_power_result.best_k <= 2 && !near_power_result.optimal_proven,
                 "solver should retain the exact two-term candidate without claiming global optimality");
     } catch(const std::exception& e) {
-        std::cerr << "FAIL: solver tests: " << e.what() << "\\n";
+        std::cerr << "FAIL: solver tests: " << e.what() << "\n";
         return 1;
     }
     const auto root=fs::temp_directory_path()/"powerfile-format-tests";
