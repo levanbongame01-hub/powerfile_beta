@@ -69,3 +69,10 @@
 - The slow region is the final-block record loop around peek() and get_u64()/read(); the individual slow call and runtime/filesystem cause are not yet identified.
 - Next: micro-time each peek/read, count calls, capture stream state/position, then select a measured fix. Keep all format checks and byte-for-byte verification.
 - **Release remains development-only / not Beta-ready.** Outstanding: resolve Windows Decoder I/O performance, benchmark solver 5/10/30 seconds on representative data, manual GUI validation, installer and clean-machine install/uninstall.
+
+
+## Release status — per-call Decoder I/O diagnostics (2026-12-15)
+
+- **Implemented, not yet tested:** commit `73bc778e0c0bed5776b92f6d079b163089ec32c2` adds diagnostic-only per-call timing for final-block `peek()` and `get_u64()/read()`, plus call counts and stream-state details.
+- The exact Windows slow operation remains **unidentified** pending the next Windows/Linux CI logs. This is instrumentation, not a performance fix.
+- Keep all archive validation and byte-for-byte verification unchanged. Release remains **development-only / not Beta-ready**.
