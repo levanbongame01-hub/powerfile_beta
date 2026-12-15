@@ -82,3 +82,12 @@
 - Micro-timing excludes peek() and read() as the direct ~100-second cost: Windows read takes ~0 us, next peek ~2 us, while ~100.874 s elapses between them. Delay is inside accept_record(rec).
 - Suspected hotspot is pow_limited Big Integer bound division (limit/factor) using a roughly 2 MiB limit. Per-division instrumentation added in source commit 8897e336699173e15cf44cc84fbee4db64f502a1; awaiting CI evidence.
 - No performance fix yet. Keep exact validation and round-trip. Release remains **development-only / not Beta-ready**.
+
+
+## Release note — Big Integer hotspot investigation (2026-12-15)
+
+- The Windows delay is confirmed inside `accept_record(rec)`; I/O calls are not the direct bottleneck.
+- Big Integer bound division in `pow_limited()` is the leading suspect. Per-division diagnostics exist in source commit `8897e336699173e15cf44cc84fbee4db64f502a1`.
+- CI #103 for that source commit was cancelled. CI #109 was triggered by docs-only commits and is not evidence that the new source instrumentation passed.
+- No per-division Windows/Linux logs yet; cause remains suspected, not proven. No performance fix has been implemented or validated.
+- Preserve exact validation and round-trip. Release remains development-only / not Beta-ready.
