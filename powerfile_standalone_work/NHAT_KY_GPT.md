@@ -257,3 +257,43 @@
 
 - Ghi nhận kết quả workflow 90 và hướng điều tra này trong TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
 - Xác minh độc lập các tệp và comment sau khi cập nhật.
+
+## 57. Kết quả chẩn đoán sâu: Decoder đọc bản ghi trên Windows là nút thắt — 15-12-2026
+
+### 57.1. CI mới nhất — workflow #95
+
+- Workflow run: 49546416998; URL: https://github.com/levanbongame01-hub/powerfile_beta/actions/runs/49546416998.
+- Commit được kiểm thử: b3a2ccc51fa00f9404e484e92994393ad2bc04ed.
+- **ĐÃ KIỂM THỬ — Windows:** Configure PASS; Build Core/CLI/Win32 GUI/tests PASS; CTest PASS 1/1 trong **218.50 giây**.
+- **ĐÃ KIỂM THỬ — Linux:** Configure PASS; Build PASS; CTest PASS 1/1 trong **0.37 giây**.
+- Cả hai job workflow #95 đều completed/success. Windows stack-overflow SegFault đã được sửa và tiếp tục không tái hiện.
+
+### 57.2. Đã khoanh vùng nút thắt bằng timing nội bộ
+
+- Fixture solver integration dùng block nguồn **2,097,152 byte (2 MiB)**; archive đầu ra chỉ **48 byte**, có đúng **2 bản ghi**.
+- Windows: bytes_to_integer khoảng **5 ms**; optimize_block báo **0 ms**, 180 candidate evaluations, k=2, BEST_FOUND; ghi terms/residual gần như tức thì.
+- Decoder nội bộ: từ checkpoint trước đọc records đến sau đọc records mất khoảng **108.93 giây**, dù cuối cùng chỉ đếm được 2 records.
+- Decoder bên ngoài: cùng công đoạn đọc records mất khoảng **108.79 giây**, cũng chỉ có 2 records.
+- Sau khi đọc xong records, import power2 limbs, integer_to_padded_block và output write đều hoàn tất trong khoảng 1–2 ms mỗi pha.
+- Linux thực hiện mỗi lần đọc block/records trong khoảng **11–12 ms**; toàn bộ integration hoàn tất khoảng 31 ms.
+- Như vậy, gần như toàn bộ thời gian Windows bị tiêu tốn bên trong đoạn đọc records của Decoder; **không phải Solver hoặc Big Integer conversion** trong fixture này.
+
+### 57.3. Giới hạn kết luận và bước điều tra tiếp theo
+
+- Source hiện tại dùng vòng lặp final-block: in.peek() để kiểm tra EOF, sau đó get_u64(in) gọi in.read(..., 8); vòng lặp lặp lại đến EOF. Timing hiện có bao trùm toàn đoạn này, chưa đo riêng từng lần peek, read, kiểm tra EOF và trạng thái stream.
+- **CHƯA XÁC ĐỊNH:** Chính xác lời gọi I/O nào hoặc hành vi runtime/filesystem nào khiến Windows mất khoảng 109 giây. Không được kết luận phần cứng Windows yếu hoặc quy lỗi cho riêng peek/read khi chưa có micro-timing.
+- Bước tiếp theo: instrument thời gian từng lần peek và get_u64/read, ghi số lần gọi, gcount, rdstate, vị trí stream và đường dẫn/tính chất stream; sau đó kiểm tra phương án đọc tuần tự buffer lớn hoặc đọc chính xác payload theo kích thước đã biết nếu đo đạc chứng minh có lợi. Giữ nguyên kiểm tra separator, EOF, bản ghi cắt cụt và xác minh byte-for-byte.
+- Không thay đổi định dạng archive, không bỏ kiểm chứng round-trip, không giảm fixture để làm CI nhanh.
+
+### 57.4. Trạng thái phát hành
+
+- **ĐÃ KIỂM THỬ:** Windows/Linux Configure, Build và CTest đều PASS ở workflow #95.
+- **ĐÃ XÁC ĐỊNH:** Decoder record-reading path là vùng gây chậm trên Windows; Solver và chuyển Big Integer không phải nút thắt của fixture này.
+- **CHƯA HOÀN THÀNH:** Chưa xác định lời gọi I/O vi mô gây chậm và chưa có bản sửa hiệu năng.
+- **CHƯA KIỂM THỬ:** Benchmark solver 5/10/30 giây trên dữ liệu đại diện, GUI thủ công, installer và cài/gỡ trên Windows sạch.
+- PowerFile vẫn là development build; **chưa hoàn thành Beta**.
+
+### 57.5. Đồng bộ
+
+- Nội dung mục 57 được ghi vào NHAT_KY_GPT.md, TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- Sau khi cập nhật, phải đọc lại độc lập cả ba tệp và kiểm tra comment Issue để xác nhận đồng bộ.
