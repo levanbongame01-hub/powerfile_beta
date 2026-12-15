@@ -32,3 +32,13 @@
 - Format v1 has no embedded cryptographic checksum. The encoder performs byte-for-byte read-back verification before publishing; an independently modified archive cannot be authenticated against its original source without an external reference.
 - The Windows GUI source and installer recipe are not yet verified by a completed Windows CI run. The latest prior Windows CI compiled the GUI and CLI but its CTest process crashed; a decoder change now skips importing all-zero limbs, and this fix still needs CI confirmation.
 - No production installer is currently available. Do not distribute this development build as a finished release.
+
+
+## Latest CI diagnosis — 2026-12-15
+
+- Linux CI passed for solver-integrated source (run 49530327881).
+- Windows CMake configure passed and core, CLI and Win32 GUI compiled; PowerFile.exe was produced.
+- Windows overall build failed at the test target because Boost include paths were not propagated to powerfile_format_tests (missing boost/multiprecision/cpp_int.hpp). Windows CTest did not run.
+- MSVC reported C4267 size_t-to-unsigned warnings in solver.cpp.
+- This is not a verified Windows release build yet. GUI manual tests, installer, install/uninstall, and real-world solver benchmarks remain outstanding.
+- Next engineering task: fix CMake test dependency propagation and review narrowing conversions, then rerun CI.
