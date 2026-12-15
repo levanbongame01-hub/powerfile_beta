@@ -99,3 +99,38 @@
 
 - Ghi nhận kết quả và commit điều tra vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
 - Sau khi run `49538455799` hoàn tất, cập nhật kết quả Windows dựa trên log và marker thực tế; không giữ trạng thái pending nếu đã có kết quả cuối.
+
+
+## 52. Bổ sung chẩn đoán bên trong encode/decode cho Windows empty-file SegFault — 15-12-2026
+
+### 52.1. Bằng chứng mới từ workflow 49539026045
+
+- Windows Configure và Build thành công; test executable được biên dịch.
+- Hai solver unit checks đều qua.
+- Fixture 0 (tệp rỗng) ghi nguồn thành công, nhưng không xuất hiện marker sau lời gọi `encode_file()`.
+- Vì vậy crash xảy ra trong lời gọi `encode_file()` hoặc trong lời gọi lồng bên trong nó; chưa đủ bằng chứng để chỉ đích danh TempOutput, MoveFileW, decode_file hay filesystem.
+- Giả thuyết trước đó chỉ dựa trên marker fixture là chưa đủ chính xác; không được kết luận nguyên nhân cụ thể khi chưa có checkpoint nội bộ.
+
+### 52.2. Chẩn đoán đã thêm lên main
+
+- `src/core.hpp`: thêm callback chẩn đoán tùy chọn trong `Options`; mặc định rỗng, không phát sinh log trong ứng dụng bình thường.
+- `src/core.cpp`: thêm checkpoint tùy chọn quanh xác thực đường dẫn, đọc kích thước, mở stream, tạo tệp tạm, ghi Header, cấp phát buffer, kiểm tra EOF, seal archive, gọi decode nội bộ, so sánh byte và publish; nhánh decode tệp rỗng cũng có checkpoint.
+- `tests/format_tests.cpp`: chỉ fixture 0 bật callback và in checkpoint ra stderr.
+- Các commit đã đẩy:
+  - core.cpp: `7ad4e20374f4c413b44ee0cc849637403bf709cc`
+  - core.hpp: `01d7bdca27a08fd5b7dcd160d825c59f4d3151ec`
+  - format_tests.cpp: `d74edf268fce963903ca9eee3ea77507f04062e5`
+- Đây là instrumentation chẩn đoán, **không phải bản sửa lỗi đã xác nhận**.
+
+### 52.3. Trạng thái kiểm thử và bước tiếp theo
+
+- **ĐÃ THỰC HIỆN:** Bổ sung callback chẩn đoán không hoạt động khi không được cấu hình.
+- **CHƯA KIỂM THỬ:** Windows CI sau các commit instrumentation; chưa có kết quả checkpoint nội bộ mới.
+- **CHƯA XÁC ĐỊNH:** Câu lệnh gây SegFault chính xác.
+- Chờ workflow mới, đọc marker DIAG cuối cùng. Từ marker cuối sẽ tách riêng thao tác tiếp theo và chỉ sửa khi đã xác định được vị trí lỗi.
+- Không bỏ test, không đổi expected result và không công bố Beta khi Windows CTest chưa PASS.
+
+### 52.4. Đồng bộ
+
+- Nội dung mục 52 phải được đồng bộ với TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- Sau khi ghi, xác minh độc lập cả ba tệp và comment Issue.
