@@ -309,7 +309,7 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
         const uint64_t bit_offset=completed*kBlockBits; // completed < blocks derived from uint64 bits
         const uint64_t valid_bits=std::min<uint64_t>(kBlockBits,bits-bit_offset);
         const size_t valid_bytes=static_cast<size_t>(valid_bits/8);
-        std::fill(block.begin(),block.end(),0);
+        std::fill(block.begin(),block.end(),uint8_t{0});
         in.read(reinterpret_cast<char*>(block.data()),static_cast<std::streamsize>(valid_bytes));
         if (static_cast<size_t>(in.gcount())!=valid_bytes)
             throw std::runtime_error("Tệp nguồn thay đổi hoặc bị cắt trong khi đọc.");
@@ -390,7 +390,17 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
             if (in.bad()) throw std::runtime_error("Lỗi đọc tệp PowerFile.");
         }
         cpp_int binary_sum=0;
-        boost::multiprecision::import_bits(binary_sum,power2_limbs.rbegin(),power2_limbs.rend(),64,true);
+        // Avoid passing a full all-zero limb range to Boost.Multiprecision.
+        // Besides wasting time on empty/zero blocks, this path triggered a
+        // Windows/MSVC runtime crash in the CI test executable. Import only
+        // through the highest non-zero limb; an all-zero vector stays cpp_int(0).
+        const auto highest_nonzero = std::find_if(
+            power2_limbs.rbegin(), power2_limbs.rend(),
+            [](uint64_t limb) { return limb != 0; });
+        if (highest_nonzero != power2_limbs.rend()) {
+            boost::multiprecision::import_bits(
+                binary_sum, highest_nonzero, power2_limbs.rend(), 64, true);
+        }
         cpp_int sum=other_sum+binary_sum;
         if (sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
         const uint64_t bit_offset=block*kBlockBits;
