@@ -3,6 +3,7 @@
 #include <string>
 #include <limits>
 #include <cstdint>
+#include <stdexcept>
 
 int main(int argc,char** argv) {
     if (argc!=4 && argc!=5) {
