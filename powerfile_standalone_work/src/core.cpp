@@ -117,6 +117,18 @@ cpp_int bytes_to_integer(const std::vector<uint8_t>& bytes) {
     boost::multiprecision::import_bits(n, bytes.begin(), bytes.end(), 8, true);
     return n;
 }
+// Exact positive-integer product bound check. A product has at least
+// msb(a)+msb(b)+1 bits; if that lower bound exceeds limit's bit width,
+// it is certainly greater than limit. Otherwise multiply exactly and compare.
+bool product_exceeds_limit(const cpp_int& a, const cpp_int& b,
+                           const cpp_int& limit) {
+    if (a == 0 || b == 0) return false;
+    const auto a_msb = boost::multiprecision::msb(a);
+    const auto b_msb = boost::multiprecision::msb(b);
+    const auto limit_msb = boost::multiprecision::msb(limit);
+    if (a_msb + b_msb > limit_msb) return true;
+    return a * b > limit;
+}
 cpp_int pow_limited(uint32_t base, uint32_t exponent, const cpp_int& limit,
                     const Options* diagnostics = nullptr) {
     if (base==0 || exponent==0) throw std::runtime_error("Bản ghi số hạng 0 hoặc số mũ 0 không hợp lệ.");
@@ -130,24 +142,24 @@ cpp_int pow_limited(uint32_t base, uint32_t exponent, const cpp_int& limit,
     while (e) {
         if (e&1u) {
             if (factor!=0) {
-                const auto division_started = std::chrono::steady_clock::now();
-                const bool exceeds = result>limit/factor;
-                const auto division_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                    std::chrono::steady_clock::now() - division_started).count();
-                if (diagnostics) diagnose(*diagnostics, "decode pow_limited result-bound division us=" +
-                    std::to_string(division_us) + " exponent_remaining=" + std::to_string(e));
+                const auto bound_started = std::chrono::steady_clock::now();
+                const bool exceeds = product_exceeds_limit(result, factor, limit);
+                const auto bound_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - bound_started).count();
+                if (diagnostics) diagnose(*diagnostics, "decode pow_limited result-bound exact-multiply-check us=" +
+                    std::to_string(bound_us) + " exponent_remaining=" + std::to_string(e));
                 if (exceeds) throw std::runtime_error("Lũy thừa vượt giới hạn block.");
             }
             result*=factor;
         }
         e>>=1u;
         if (e) {
-            const auto division_started = std::chrono::steady_clock::now();
-            const bool square_exceeds = factor>limit/factor;
-            const auto division_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - division_started).count();
-            if (diagnostics) diagnose(*diagnostics, "decode pow_limited square-bound division us=" +
-                std::to_string(division_us) + " exponent_remaining=" + std::to_string(e));
+            const auto bound_started = std::chrono::steady_clock::now();
+            const bool square_exceeds = product_exceeds_limit(factor, factor, limit);
+            const auto bound_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - bound_started).count();
+            if (diagnostics) diagnose(*diagnostics, "decode pow_limited square-bound exact-multiply-check us=" +
+                std::to_string(bound_us) + " exponent_remaining=" + std::to_string(e));
             if (square_exceeds) factor=limit+1;
             else factor*=factor;
         }
