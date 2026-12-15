@@ -362,3 +362,38 @@
 ### 59.5. Đồng bộ
 
 - Ghi cùng kết quả vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1; xác minh độc lập sau cập nhật.
+
+## 60. Ghi nhận trạng thái tiếp tục điều tra nút thắt Big Integer — 15-12-2026
+
+### 60.1. Kết quả đã được xác nhận từ workflow #102
+
+- Workflow #102 (`49549314554`) đã hoàn tất thành công trên Windows và Linux.
+- Micro-timing cho thấy độ trễ khoảng 100 giây nằm trong `accept_record(rec)`, không nằm trong các lệnh `peek()` hoặc `read()`.
+- `accept_record` gọi `pow_limited()` để xác minh số hạng của record. Bên trong `pow_limited` có phép chia Big Integer `limit/factor`, với `limit` là số nguyên rất lớn đại diện giới hạn block.
+- Đây là **nghi phạm chính cần kiểm tra**, chưa phải nguyên nhân cuối cùng đã được chứng minh.
+
+### 60.2. Công việc đã thực hiện
+
+- **ĐÃ THỰC HIỆN:** Thêm instrumentation đo riêng từng phép chia kiểm tra giới hạn trong `pow_limited()`, gồm thời gian, số mũ còn lại và thời gian tổng tính lũy thừa.
+- Source commit chứa instrumentation: `8897e336699173e15cf44cc84fbee4db64f502a1`.
+- Đã kiểm tra lại source trên nhánh `main`: các điểm đo `result-bound division`, `square-bound division` và tổng thời gian mỗi lần tính power hiện diện.
+- Không thay đổi định dạng archive, điều kiện hợp lệ của record hoặc phép xác minh round-trip.
+
+### 60.3. Trạng thái CI và giới hạn kết luận
+
+- Workflow #103 (`49550726761`), được kích hoạt bởi source commit instrumentation, đã bị **cancelled** do các lần cập nhật tài liệu tiếp theo kích hoạt workflow mới trong cơ chế concurrency.
+- Workflow #109 (`49550949271`) đang chạy tại thời điểm ghi mục này nhưng là workflow do commit tài liệu kích hoạt; không được coi là kết quả kiểm thử source instrumentation mới.
+- **CHƯA KIỂM THỬ:** Chưa có log Windows/Linux chứa thời gian từng phép chia từ commit `8897e336...`.
+- **CHƯA XÁC NHẬN:** Chưa thể kết luận phép chia Big Integer là nguyên nhân cuối cùng cho đến khi có log đo trực tiếp.
+- Chưa có bản sửa hiệu năng; chỉ mới bổ sung công cụ đo.
+
+### 60.4. Bước tiếp theo
+
+- Cần chạy CI Windows/Linux trên source commit instrumentation và lấy log chi tiết của CTest.
+- Nếu phép chia được xác nhận là nút thắt, nghiên cứu phép kiểm tra ngưỡng tương đương chính xác để tránh chia Big Integer cực lớn; chứng minh các trường hợp biên và kiểm thử archive hợp lệ, archive lỗi, truncated record và round-trip byte-for-byte.
+- Không giảm fixture, không bỏ xác minh, không thay đổi format để làm cho bài test nhanh hơn.
+
+### 60.5. Đồng bộ
+
+- Ghi cùng trạng thái vào `TEST_REPORT.md`, `RELEASE_STATUS.md` và GitHub Issue #1.
+- Trạng thái phát hành vẫn là development build; chưa hoàn thành Beta.
