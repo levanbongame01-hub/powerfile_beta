@@ -2533,3 +2533,17 @@ Người dùng yêu cầu hoàn thiện mã nguồn. Đã đọc SPEC.md trướ
 - **ĐÃ THỰC HIỆN:** Bổ sung test solver một hạng và gần lũy thừa hai hạng.
 - **CHƯA KIỂM THỬ:** CI mới nhất, Windows CTest, benchmark block 2^24 bit, GUI thủ công, installer.
 - **CHƯA HOÀN THÀNH:** Chứng minh k_min tổng quát; solver k=2 và k>=3 vẫn là việc tiếp theo.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Kết quả CI đầu tiên sau tích hợp solver)
+
+## 44. Linux CI đã PASS; Windows CI đang chờ xác nhận
+
+- Workflow run: 49529867245.
+- Source commit được kiểm thử: c2837589f232f6daa2d94440341a58f357f66a10.
+- **ĐÃ KIỂM THỬ — Linux:** CMake configure PASS; build PASS; CTest PASS (1/1 test target). Test executable hoàn tất trong 0.21 giây, tổng CTest 0.25 giây. Bao gồm test solver một hạng, ứng viên hai hạng gần lũy thừa và các fixture format/round-trip.
+- **CHƯA KIỂM THỬ XONG — Windows:** Job Windows vẫn đang ở bước cài Boost headers; chưa tới configure/build/CTest. Không được ghi nhận Windows pass.
+- Đã cập nhật TEST_REPORT.md để lưu kết quả Linux và trạng thái Windows.
+- **BƯỚC TIẾP THEO:** Chờ Windows CI; nếu CTest vẫn crash, lấy log và sửa theo lỗi thực tế. Sau khi CI ổn định, bổ sung test encode→decode có bật solver, benchmark block 2^24 bit ở 5/10/30 giây, rồi kiểm tra GUI/installer trên Windows.
