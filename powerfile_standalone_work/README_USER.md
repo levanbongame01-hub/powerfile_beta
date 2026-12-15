@@ -14,7 +14,9 @@
 
 ## Important algorithm limitation
 
-For values up to UINT32_MAX, the encoder writes one exact term. For larger blocks, this development version uses an exact binary decomposition. This guarantees an exact sum and supports exact restoration, but it does not prove or guarantee the minimum number of terms k. Do not interpret the result as optimally compressed. The general OPTIMAL_PROVEN solver is not implemented yet.
+For values up to UINT32_MAX, the encoder writes one exact term, which is globally optimal. For larger blocks, the encoder runs a time-bounded anytime search (default: 5 seconds per 2^24-bit block; configurable in the GUI or CLI). The current search samples power candidates using logarithms only for ordering, verifies every accepted power with exact Big Integer arithmetic, and uses a small multi-candidate beam to improve the incumbent. If the time budget expires, the remaining value is encoded exactly in binary, so round-trip correctness is preserved.
+
+The current solver is an initial heuristic search implementation, **not a complete global k-min proof engine**. It can prove k=1 when it finds a valid one-term representation, but it does not yet exhaustively prove general k=2 or k>=3 optimality. Results must therefore be interpreted as OPTIMAL_PROVEN only when the one-term case is proved; otherwise they are BEST_FOUND. Longer search time gives more opportunity to improve k, but does not guarantee a smaller k or prove k_min.
 
 ## Supported input and format
 
@@ -42,7 +44,7 @@ The application refuses to overwrite an existing destination. Choose a new name.
 .\powerfile.exe decode .\archive.pwf .\restored.bin
 ```
 
-The destination path must not already exist. The CLI prints block progress to the console.
+The destination path must not already exist. The CLI prints block progress to the console. To set the search budget, use `powerfile encode source.bin archive.pwf 10` (10 seconds per block); omitting the final argument uses 5 seconds per block.
 
 ## Build from source (developer only)
 
