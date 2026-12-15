@@ -1,35 +1,47 @@
-# PowerFile 0.4.0 packaging prototype — test report
+# PowerFile 0.5.0 — format core test report
 
 Date: 2026-12-15
-Source: Alpha v3 source archive supplied in this conversation, repackaged with standalone build/install scaffolding.
+Repository: levanbongame01-hub/powerfile_beta
+Tested source commit: d8ee8a6d31e6da90d920ae25cf544cf89ba600e3
+CI run: https://github.com/levanbongame01-hub/powerfile_beta/actions/runs/49521989083
 
-## Build performed
+## Linux build and automated tests
 
-- Host: Linux x86_64
-- Compiler: GCC 14.2.0
-- CMake: 3.31.6
-- Boost headers: system Boost.Multiprecision headers
-- Result: CMake configure and C++17 build succeeded.
-- Compiler emitted a GCC/Boost `-Wstringop-overflow` diagnostic in Boost's internal `cpp_int` shift implementation. Build completed; this warning has not been independently resolved.
+- Host: GitHub Actions ubuntu-latest, x86_64.
+- Compiler: GCC 15.2.0.
+- CMake: 4.2.3.
+- Boost: system Boost 1.90 headers.
+- Configure: PASS.
+- Build: PASS.
+- CTest: PASS, 1/1 test target, 0.34 seconds total.
 
-## Round-trip tests performed
+The test executable covers:
+1. Empty source file.
+2. Single zero byte.
+3. Single byte value 1.
+4. All-zero short source.
+5. Mixed short byte sequence.
+6. Exact 2 MiB block with nonzero high and low bytes.
+7. Multi-block file (2 MiB + 37 bytes).
+8. Deterministic random 131,071-byte source.
+9. Empty archive is exactly 32 bytes and begins with PWFL.
+10. Corrupted final padding bits are rejected and no destination is published.
+11. Existing destination is not overwritten.
+12. Truncated header is rejected and no destination is published.
 
-All three passed byte-for-byte (`cmp`):
+Every round-trip fixture passed byte-for-byte. In addition, the encoder now decodes its own temporary archive and compares the restored output to the source byte-for-byte before publishing the archive.
 
-1. Empty input: 0 bytes; encoded file 32 bytes; decoded output matched.
-2. Nonzero short input: 13 bytes; encoded file 312 bytes; decoded output matched. Search was capped at 1 second for this smoke test, then exact binary fallback was used.
-3. Multi-block all-zero input: 4,194,311 bytes; encoded file 48 bytes; decoded output matched.
+## Warnings
 
-## Not tested / not claimed
+GCC emitted an array-bounds warning from Boost.Multiprecision's internal cpp_int shift implementation during the tested build. The build and tests passed. A later source change replaced the padding-mask shift with an exact trailing-zero-bit check; that warning change still needs a new CI result.
 
-- No Windows/MSVC build was run in this Linux environment.
-- No Windows installer executable was generated.
-- No full 2^24-bit LAG optimization was run; the current alpha uses binary fallback for target-size blocks.
-- No exhaustive k-min proof, P-P search, general k>=3 solver, proof ledger, or full resumable search checkpoint is present.
-- The round-trip tests establish data restoration for the listed samples only, not production readiness or optimal compression.
+## Not yet tested / not claimed
 
-## Binary fingerprint
+- Windows/MSVC compilation of the Win32 GUI.
+- Windows GUI dialogs, progress bars, Unicode paths, cancellation and large-file behavior.
+- Inno Setup compilation or installation.
+- Large-file stress test (10 GB).
+- Embedded cryptographic archive checksum (not present in v1 format).
+- General solver proving minimum k for arbitrary 2^24-bit blocks.
 
-Linux test executable SHA-256: `7e4c04644c27b2726eaad5a49a8ef62aa108bb4a106ba248771013ca8bfe7d87`
-
-This is a Linux test binary and is not included as a Windows application.
+A passing round-trip test suite verifies only the listed cases. It is not a claim that the product is production-ready or that the term count is globally optimal.
