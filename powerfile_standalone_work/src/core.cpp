@@ -180,18 +180,23 @@ struct BlockSearchSummary {
     bool optimal_proven{};
 };
 
-void write_chunk_residual(std::ostream& out, const cpp_int& residual) {
+void write_binary_residual(std::ostream& out, const cpp_int& residual) {
     if (residual == 0) return;
-    // Every non-zero 32-bit word is itself one legal term: word^1.
-    // This exact fallback needs at most one record per 32-bit chunk,
-    // instead of one record for every set bit in the old binary fallback.
-    std::vector<uint32_t> chunks;
-    boost::multiprecision::export_bits(residual, std::back_inserter(chunks), 32, true);
-    for (const uint32_t chunk : chunks) {
-        if (chunk != 0) write_record(out, chunk, 1);
+    std::vector<uint8_t> bytes;
+    boost::multiprecision::export_bits(residual, std::back_inserter(bytes), 8, true);
+    for (size_t byte_index = 0; byte_index < bytes.size(); ++byte_index) {
+        const uint8_t byte = bytes[byte_index];
+        if (byte == 0) continue;
+        for (int bit_in_byte = 7; bit_in_byte >= 0; --bit_in_byte) {
+            if ((byte & static_cast<uint8_t>(1u << bit_in_byte)) == 0) continue;
+            const uint64_t bit_index =
+                static_cast<uint64_t>(bytes.size() - 1 - byte_index) * 8u +
+                static_cast<unsigned>(bit_in_byte);
+            if (bit_index == 0) write_record(out, 1, 1);
+            else write_record(out, 2, static_cast<uint32_t>(bit_index));
+        }
     }
 }
-
 BlockSearchSummary encode_block(std::ostream& out,
                                 const std::vector<uint8_t>& bytes,
                                 const Options& options) {
@@ -205,7 +210,7 @@ BlockSearchSummary encode_block(std::ostream& out,
     }
 
     // Greedy/beam search keeps an exact incumbent. If the time budget
-    // expires, the remaining value is represented exactly in 32-bit chunks.
+    // expires, the remaining value is represented exactly in binary.
     diagnose(options, "encode block: before optimize_block");
     const SolverResult solution =
         optimize_block(n, options.optimization_time_seconds, options.cancel);
@@ -219,7 +224,7 @@ BlockSearchSummary encode_block(std::ostream& out,
         write_record(out, term.base, term.exponent);
 
     if (solution.residual > kMaxU32) {
-        write_chunk_residual(out, solution.residual);
+        write_binary_residual(out, solution.residual);
     } else if (solution.residual != 0) {
         write_record(out, solution.residual.convert_to<uint32_t>(), 1);
     }
