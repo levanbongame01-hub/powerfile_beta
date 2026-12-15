@@ -2039,3 +2039,41 @@ Mặc định là 5 giây. `--max-search-seconds 0` vẫn là không đặt gi�
 - ĐÃ THỰC HIỆN: tham số tùy chọn, mặc định 5 giây; bỏ bypass block lớn; cập nhật tài liệu.
 - CHƯA KIỂM THỬ: build và kiểm thử runtime sau chỉnh sửa.
 - CHƯA HOÀN THÀNH: bộ tìm kiếm tổng quát và chính sách chọn nghiệm tại đúng mốc thời gian.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Người dùng xác nhận các quy ước định dạng nhị phân)
+
+## 32. Quyết định đã được người dùng đồng ý
+
+Trong phiên làm việc ngày 15-12-2026, người dùng đã xác nhận đồng ý toàn bộ nhóm quy ước định dạng được đề xuất. Ghi nhận đây là quyết định chính thức ở cấp nguyên tắc, thay thế các ghi chú chưa xác nhận tương ứng trước đó trong SPEC.
+
+1. **Thứ tự bit — MSB-first:** Khi chuyển chuỗi bit của mỗi khối thành số nguyên, bit có trọng số cao được đọc trước theo quy ước MSB-first.
+2. **Endianness — Big-endian:** Bản ghi số hạng 64 bit được ghi Big-endian; trường cơ số 32 bit đứng trước, trường số mũ 32 bit đứng sau.
+3. **Header — 32 byte:** File có header cố định dài 32 byte, chứa tối thiểu magic, phiên bản định dạng, tổng số bit gốc và số lượng block.
+4. **Padding — hai đơn vị 16 bit:** Giữ yêu cầu biểu diễn theo đơn vị 16 bit; ghép hai đơn vị 16 bit thành giá trị đếm padding 32 bit để biểu diễn đầy đủ số bit padding có thể có trong block 2^24 bit. Không thay bằng một trường 24 bit đơn.
+5. **Separator — 64 bit zero:** Chỉ ghi separator 64 bit toàn 0 ở giữa hai block liên tiếp; không ghi separator sau block cuối.
+6. **EOF:** EOF vật lý kết thúc block cuối.
+7. **Block N=0:** Block có N=0 được biểu diễn bằng đoạn không có bản ghi số hạng. Nhận diện block theo số lượng block trong header và vị trí separator; không nhầm đoạn rỗng với EOF.
+
+## 32.1. Chi tiết còn phải đặc tả trước khi khóa định dạng
+
+Người dùng đã chốt các quy ước trên, nhưng chưa chốt mọi offset/kiểu dữ liệu con. Không được tự suy đoán các chi tiết sau:
+- Giá trị magic cụ thể, cách mã hóa phiên bản và offset/độ rộng từng trường trong header 32 byte.
+- Thứ tự của hai đơn vị 16 bit trong giá trị padding 32 bit, vị trí lưu dãy padding và cách liên kết padding với block cuối.
+- Cách mã hóa số nguyên trong từng trường header và cấu trúc tổng thể của vùng metadata.
+- Quy tắc chính xác cho file rỗng (0 bit), cách tính số block cho độ dài bit bất kỳ và tính nhất quán giữa block count, separator và EOF.
+
+Các điểm này phải được mô tả đầy đủ trong SPEC trước khi triển khai parser/writer định dạng ổn định. Việc người dùng đồng ý các quy ước ở mục 32 không có nghĩa là đã duyệt chi tiết byte layout chưa được trình bày.
+
+## 32.2. Đồng bộ tài liệu và trạng thái công việc
+
+- **ĐÃ ĐỌC:** Đọc SPEC.md trước, sau đó đọc toàn bộ NHAT_KY_GPT.md trên nhánh main.
+- **ĐÃ GHI NHẬN:** Các quyết định tại mục 32 đã có trong phần bổ sung cuối của SPEC.md; mục nhật ký này ghi lại cùng nội dung để duy trì lịch sử phiên.
+- **ĐÃ THỰC HIỆN:** Nối mục 32 vào cuối NHAT_KY_GPT.md trên main và đăng nội dung mục 32 lên GitHub Issue #1.
+- **CHƯA THỰC HIỆN:** Chưa sửa mã nguồn, chưa thiết kế byte layout chi tiết, chưa build và chưa chạy kiểm thử.
+- **CHƯA KIỂM THỬ:** Chưa có kiểm thử parser/writer theo các quy ước mới.
+- **BƯỚC TIẾP THEO:** Hoàn thiện các chi tiết còn mở tại mục 32.1 trong SPEC; tiếp tục hỏi người dùng xác nhận từng quyết định mới và ghi vào cả nhật ký GPT lẫn Issue #1.
+
+---
