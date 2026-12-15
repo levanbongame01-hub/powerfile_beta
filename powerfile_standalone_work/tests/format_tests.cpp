@@ -67,6 +67,33 @@ int main() {
             ++index;
         }
 
+        // Integration: run the time-bounded solver through the real encoder,
+        // then decode and compare the complete 2 MiB block byte-for-byte.
+        const auto solver_source=root/"solver-enabled-source.bin";
+        const auto solver_archive=root/"solver-enabled.pwf";
+        const auto solver_decoded=root/"solver-enabled-decoded.bin";
+        std::vector<unsigned char> solver_data(2*1024*1024,0);
+        uint64_t integration_value=1;
+        for (unsigned i=0;i<40;++i) integration_value*=3;
+        integration_value+=5;
+        for (unsigned i=0;i<8;++i) {
+            solver_data[solver_data.size()-1-i]=
+                static_cast<unsigned char>((integration_value>>(i*8))&0xffu);
+        }
+        write_bytes(solver_source,solver_data);
+        powerfile::Options solver_options;
+        solver_options.optimization_time_seconds=2;
+        bool solver_result_reported=false;
+        solver_options.progress=[&](const powerfile::Progress& p) {
+            if (p.phase==powerfile::Phase::Encoding &&
+                p.message.find("Block 1: k=")==0) solver_result_reported=true;
+        };
+        powerfile::encode_file(solver_source,solver_archive,solver_options);
+        require(solver_result_reported,"solver-enabled encode must report its block result");
+        powerfile::decode_file(solver_archive,solver_decoded);
+        require(read_bytes(solver_source)==read_bytes(solver_decoded),
+                "solver-enabled 2 MiB integration round-trip mismatch");
+
         // Empty-file archive is exactly the fixed 32-byte v1 header.
         const auto empty_archive=read_bytes(root/"enc-0.pwf");
         require(empty_archive.size()==32,"empty archive must contain only the 32-byte header");
