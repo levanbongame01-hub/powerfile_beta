@@ -293,9 +293,27 @@ int main() {
             make_single_record("power-one-bit-past-block",2,
                                static_cast<uint32_t>(one_block_bits)));
 
+        // The canonical representation of the integer one remains valid.
+        const auto canonical_one_archive=make_single_record("canonical-one",1,1);
+        const auto canonical_one_output=root/"canonical-one-out.bin";
+        powerfile::decode_file(canonical_one_archive,canonical_one_output);
+        const auto canonical_one_bytes=read_bytes(canonical_one_output);
+        require(canonical_one_bytes.size()==2*1024*1024 &&
+                canonical_one_bytes.back()==1,
+                "canonical (1,1) record should decode to integer one");
+
+        // Repeated highest-bit terms would carry beyond the block and must fail.
+        const auto block_sum_overflow=root/"block-sum-overflow.pwf";
+        const uint64_t highest_bit_record=
+            (uint64_t{2}<<32)|static_cast<uint32_t>(one_block_bits-1);
+        write_test_archive(block_sum_overflow,one_block_bits,1,0,
+            {highest_bit_record,highest_bit_record});
+        expect_decode_rejected("block-sum-overflow",block_sum_overflow);
+
         // Invalid term encodings and exponent/base domain edges.
         expect_decode_rejected("zero-base",make_single_record("zero-base",0,1));
         expect_decode_rejected("zero-exponent",make_single_record("zero-exponent",3,0));
+        expect_decode_rejected("zero-exponent-base-two",make_single_record("zero-exponent-base-two",2,0));
         expect_decode_rejected("noncanonical-one",make_single_record("noncanonical-one",1,2));
         expect_decode_rejected("zero-zero-term",make_single_record("zero-zero-term",0,0));
         expect_decode_rejected("uint32-max-exponent-overflow",
@@ -308,6 +326,18 @@ int main() {
         write_test_archive(missing_separator,two_block_bits,2,0,
             {canonical_one,canonical_one});
         expect_decode_rejected("missing-middle-separator",missing_separator);
+
+        // A separator shorter than eight bytes is not a valid block boundary.
+        const auto short_separator=root/"short-middle-separator.pwf";
+        write_test_archive(short_separator,two_block_bits,2,0,{canonical_one});
+        {
+            std::ofstream append(short_separator,std::ios::binary|std::ios::app);
+            for(int i=0;i<7;++i) append.put(0);
+            const uint64_t record=canonical_one;
+            for(int shift=56;shift>=0;shift-=8)
+                append.put(static_cast<char>((record>>shift)&0xff));
+        }
+        expect_decode_rejected("short-middle-separator",short_separator);
 
         // A non-final block separator followed by a partial final record is malformed.
         const auto partial_after_separator=root/"partial-after-separator.pwf";
@@ -349,7 +379,7 @@ int main() {
         expect_decode_rejected("non-byte-aligned-header",non_aligned_archive);
 
         fs::remove_all(root);
-        std::cout<<"PASS: "<<cases.size()<<" round-trip cases plus padding, output-safety and truncated-header checks\n";
+        std::cout<<"PASS: "<<cases.size()<<" round-trip cases plus decoder corruption and boundary checks\n";
         return 0;
     } catch(const std::exception& e) {
         fs::remove_all(root);
