@@ -582,3 +582,13 @@ Các mục dưới đây là lộ trình thực hiện tuần tự; chỉ chuy�
 
 ### 66.4. Đồng bộ
 - Ghi nhận trạng thái hiện tại vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1; cập nhật tiếp sau khi CI hoàn tất. Đồng bộ thủ công và xác minh độc lập từng nơi.
+
+
+## 67. Loại bỏ phương án chunk fallback không bảo toàn vị trí — 15-12-2026
+
+- Rà soát lại phép biểu diễn xác nhận rằng ghi từng chunk 32-bit dưới dạng `(chunk,1)` làm mất vị trí bit của chunk trong số nguyên gốc. Không có trường offset trong record v1; do đó cách này **không bảo toàn N** và không được chấp nhận.
+- Đã loại bỏ thay đổi chunk fallback khỏi source và test: `src/core.cpp` trở lại binary residual chính xác theo từng bit 1; `src/solver.cpp` trở lại dùng popcount làm cận fallback/score; test chunk sai giả định đã được gỡ. Không thay đổi archive format.
+- Giữ lại duy nhất thay đổi trong `src/solver.cpp` thay hai phép chia Big Integer `limit/factor` trong `exact_power_limited()` bằng kiểm tra bit-length sớm và phép nhân Big Integer chính xác/so sánh.
+- Commit sửa source liên tiếp: `579b7aac8388369dd14c50b47790c57b50317238` (solver), `8b5e2f400cc698f34288885bddb8726a6a63de25` (core giữ binary fallback), `4fcc6771e41df3c6f3d4916e0b144019d2f1fd83` (gỡ test không hợp lệ). Ba workflow trung gian 132/133 bị cancelled bởi commit kế tiếp; workflow #134 (`49566312295`) đang pending trên source cuối tại thời điểm ghi.
+- **CHƯA KIỂM THỬ:** Chưa có build/CTest Windows/Linux hoặc benchmark hậu sửa. Chưa khẳng định đã khắc phục time overrun hay cải thiện k. Chờ workflow #134.
+- Mục tiêu tiếp theo sau khi CI xanh: chạy lại benchmark 1 giây/block; đo encode time, k, archive bytes, round-trip; nếu còn overrun, profile chính xác bước Big Integer đang chặn deadline. Không được tuyên bố k≤25 hoặc tối ưu toàn cục.
