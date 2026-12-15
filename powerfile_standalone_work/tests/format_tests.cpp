@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <random>
+#include <chrono>
 #include <vector>
 #include <iterator>
 #include <stdexcept>
@@ -75,11 +76,26 @@ int main() {
             if (index==0) fixture_options.diagnostic=[](const std::string& message) {
                 std::cerr << "DIAG " << message << std::endl;
             };
+            const auto fixture_start = std::chrono::steady_clock::now();
+            auto phase_start = fixture_start;
             powerfile::encode_file(src,enc,fixture_options);
-            std::cerr << "STAGE 6 fixture " << index << " encoded" << std::endl;
+            const auto encode_end = std::chrono::steady_clock::now();
+            std::cerr << "TIMING fixture " << index << " bytes=" << data.size()
+                      << " encode_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(encode_end-phase_start).count()
+                      << std::endl;
+            phase_start = encode_end;
             powerfile::decode_file(enc,dst);
-            std::cerr << "STAGE 6 fixture " << index << " decoded" << std::endl;
+            const auto decode_end = std::chrono::steady_clock::now();
+            std::cerr << "TIMING fixture " << index
+                      << " decode_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(decode_end-phase_start).count()
+                      << std::endl;
+            phase_start = decode_end;
             require(read_bytes(src)==read_bytes(dst),"round-trip byte mismatch");
+            const auto compare_end = std::chrono::steady_clock::now();
+            std::cerr << "TIMING fixture " << index
+                      << " compare_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(compare_end-phase_start).count()
+                      << " total_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(compare_end-fixture_start).count()
+                      << std::endl;
             std::cerr << "STAGE 6 fixture " << index << " compared" << std::endl;
             ++index;
         }
