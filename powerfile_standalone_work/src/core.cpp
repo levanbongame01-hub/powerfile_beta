@@ -290,7 +290,11 @@ private:
 bool files_equal(const fs::path& a,const fs::path& b,const Options& options) {
     std::ifstream left(a,std::ios::binary), right(b,std::ios::binary);
     if (!left || !right) throw std::runtime_error("Không mở được tệp để đối chiếu byte.");
-    std::array<char,1024*1024> x{},y{};
+    // Keep the two 1 MiB comparison buffers on the heap. Two local
+    // std::array objects consume 2 MiB of stack and can overflow the default
+    // Windows thread stack when this function is entered.
+    std::vector<char> x(1024 * 1024);
+    std::vector<char> y(1024 * 1024);
     for (;;) {
         check_cancel(options);
         left.read(x.data(),static_cast<std::streamsize>(x.size()));
