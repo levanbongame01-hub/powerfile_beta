@@ -559,3 +559,26 @@ Các mục dưới đây là lộ trình thực hiện tuần tự; chỉ chuy�
 ### 65.5. Đồng bộ
 - Cập nhật mục này vào NHAT_KY_GPT.md, TEST_REPORT.md và RELEASE_STATUS.md; đăng kết quả tương ứng lên Issue #1 và cập nhật checklist Issue #2.
 - Sau khi ghi, đọc lại độc lập các tệp và Issue/comment để xác minh đồng bộ. Việc đồng bộ là thủ công, không phải webhook tự động.
+
+## 66. Bắt đầu tối ưu Solver tìm k và giảm số hạng dự phòng — 15-12-2026
+
+### 66.1. Bằng chứng benchmark trước sửa
+- Quick benchmark workflow #127, run `49558590301`, commit harness `6035a6798f7312f18a81696ae2492c5932614b0c`; Windows và Linux Configure/Build/CTest/benchmark đều PASS, round-trip byte-for-byte PASS.
+- Với ngân sách cấu hình 1 giây/block, dữ liệu ngẫu nhiên 256 KiB: Linux encode khoảng **114.765 giây**, Windows khoảng **230.114 giây**; cả hai trả `k=1,047,712`, `BEST_FOUND`. Đây là vượt ngân sách nghiêm trọng và kết quả k quá lớn.
+- Sparse 64 KiB: Linux khoảng 58.432 giây, Windows 240.918 giây; sparse 2 MiB: Linux 57.450 giây, Windows 241.301 giây. Các khối zero và multiblock sparse kết thúc nhanh do có trường hợp đặc biệt dễ giải.
+- Source review xác định Solver `exact_power_limited()` còn dùng phép chia Big Integer `limit / factor` trong kiểm tra giới hạn, tương tự mẫu phép chia rất đắt từng được đo và sửa ở Decoder. Đây là mục tiêu sửa có căn cứ từ source; benchmark hậu sửa mới xác nhận được mức cải thiện.
+
+### 66.2. Thay đổi source đã đẩy lên main — CHƯA KIỂM THỬ
+- Commit `3bf4db22b90e8810f789bb99956fc483b5562ca6`: `src/solver.cpp` thay phép chia Big Integer trong `exact_power_limited()` bằng kiểm tra bit-length loại sớm và phép nhân Big Integer chính xác để so sánh ngưỡng. Không dùng floating point để quyết định tính hợp lệ.
+- Cùng commit: đổi ước lượng số hạng dự phòng từ popcount từng bit sang đếm các chunk 32-bit khác 0.
+- Commit `b618a23ec45efed7df48f434f9257a3c2b0e7d71`: `src/core.cpp` đổi fallback từ một record cho mỗi bit 1 sang tối đa một record `(chunk,1)` cho mỗi chunk 32-bit khác 0. Tổng vẫn chính xác vì các chunk có trọng số vị trí bit riêng khi được ghép lại qua phép cộng các số hạng đã shift đúng vị trí? **CẦN KIỂM CHỨNG:** record hiện chỉ lưu `base^exponent` và không lưu độ dịch; vì vậy fallback theo chunk 32-bit chỉ hợp lệ nếu chunk được nhân với (2^{32j}), điều mà thay đổi hiện tại chưa thể hiện. Không được phát hành/giữ thay đổi này nếu test tổng và round-trip không chứng minh được cách mã hóa đúng.
+- Commit `f95ec8f68521a83717435bdf2bf76350ad734baa`: thêm unit test cho count chunk trong trường hợp ngân sách 0. Test này chỉ kiểm tra ước lượng k trong solver; **chưa đủ** để chứng minh cách ghi residual chunk tái tạo đúng số nguyên.
+
+### 66.3. CI và bước bắt buộc tiếp theo
+- Workflow #130, run `49566016926`, head `f95ec8f68521a83717435bdf2bf76350ad734baa`, đang pending tại thời điểm ghi nhật ký. Run #129 (`49566009610`) bị cancelled do commit kế tiếp kích hoạt workflow mới; không dùng run bị hủy làm bằng chứng.
+- **CHƯA KIỂM THỬ:** build/test Windows/Linux cho ba thay đổi solver/fallback; benchmark lại dữ liệu random/sparse; xác nhận time budget 1 giây; byte-for-byte round-trip; archive size và k.
+- **RỦI RO TÍNH ĐÚNG ĐÃ NHẬN DIỆN:** chunk 32-bit có vị trí trong Big Integer; ghi từng chunk trực tiếp dưới dạng `chunk^1` làm mất thông tin vị trí. Phải thiết kế record biểu diễn có thể bảo toàn vị trí (ví dụ chunk × (2^{32j}) nếu exponent/cơ số cho phép và giới hạn block cho phép), hoặc rút thay đổi fallback này trước khi chấp nhận. Không được đánh đổi tính chính xác để giảm k.
+- Không đánh dấu Priority 2 hoặc tối ưu k hoàn thành. Giữ nguyên `BEST_FOUND`/ `OPTIMAL_PROVEN` theo bằng chứng; PowerFile vẫn development-only.
+
+### 66.4. Đồng bộ
+- Ghi nhận trạng thái hiện tại vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1; cập nhật tiếp sau khi CI hoàn tất. Đồng bộ thủ công và xác minh độc lập từng nơi.
