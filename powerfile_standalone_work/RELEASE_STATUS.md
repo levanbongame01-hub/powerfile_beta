@@ -22,3 +22,11 @@
 - Added opt-in diagnostic callback and checkpoints in encode/decode and empty-archive publication; enabled only for the empty-file test fixture.
 - Commits: `7ad4e20374f4c413b44ee0cc849637403bf709cc`, `01d7bdca27a08fd5b7dcd160d825c59f4d3151ec`, `d74edf268fce963903ca9eee3ea77507f04062e5`.
 - Not a fix yet. Awaiting the next Windows CTest log to identify the final completed checkpoint. Release remains development-only; Beta is not ready.
+
+## Windows CTest stack-overflow fix submitted — 2026-12-15
+
+- Latest inspected Windows run `49540272776` passed both solver unit checks and reached the post-internal-decode point in the empty-file encode round-trip, then SegFaulted before byte comparison returned.
+- Code inspection identified two 1 MiB local stack arrays in `files_equal()` (2 MiB total), a strong match for Windows thread-stack exhaustion at function entry.
+- Commit `a3382e2945ede391e8a19b4c11c65d8964c52531` moves those unchanged-size comparison buffers to heap-backed vectors. Exact byte comparison and round-trip verification remain enabled.
+- **Current status: FIX IMPLEMENTED; NOT YET CI-VERIFIED.** Keep release state as development-only until Windows and Linux CTest pass and the remaining Beta gates are complete.
+- If the next Windows run still fails, continue diagnosis using the existing internal DIAG checkpoints; do not disable tests.
