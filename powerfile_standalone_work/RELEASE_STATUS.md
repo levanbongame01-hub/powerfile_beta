@@ -139,3 +139,10 @@ The general k-minimizing solver remains incomplete. Hardware-tier adaptation rem
 - Scope caveat: no exhaustive archive with 2^24 records (all block bits set) was generated; decoder v1 has no checksum to detect every mutation that remains a different valid archive. This result is not a large-file performance benchmark.
 - Next active gate: Priority 2 — benchmark representative file sizes and data patterns on Windows/Linux. Priority 3 profiling, Priority 4 manual GUI tests, and Priority 5 installer/clean-machine install/upgrade/uninstall remain outstanding.
 - Release remains development-only / not Beta-ready; solver does not prove global k-minimality for all blocks.
+
+## Solver optimization correction — 2026-12-15 (NOT VERIFIED)
+
+- A 32-bit chunk fallback proposal was rejected and removed because `(chunk,1)` does not preserve the chunk's bit offset in the current record format. Exact binary residual fallback and popcount scoring remain unchanged; the invalid test was removed.
+- Retained source change: `src/solver.cpp` replaces Big Integer division bounds in `exact_power_limited()` with bit-length early rejection plus exact multiplication/comparison (`579b7aac8388369dd14c50b47790c57b50317238`).
+- Final source/test commits: `579b7aac8388369dd14c50b47790c57b50317238`, `8b5e2f400cc698f34288885bddb8726a6a63de25`, `4fcc6771e41df3c6f3d4916e0b144019d2f1fd83`. Workflow #134 (`49566312295`) pending; #132/#133 cancelled after subsequent commits.
+- No post-change CI or benchmark evidence yet. Do not claim time-budget compliance or smaller k. Release remains development-only / not Beta-ready.
