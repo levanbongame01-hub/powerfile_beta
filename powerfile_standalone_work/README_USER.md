@@ -22,20 +22,11 @@ This is still an alpha, not the completed LAG solver. The search prototype is re
 - Default initial window: **5 seconds per block**.
 - Change it with `--initial-window N` or the equivalent `--search-window-seconds N`.
 - Example: `powerfile encode input.bin output.pwf --search-window-seconds 30` uses a 30-second initial window.
-- This initial window is an assessment/progress interval, not a hard timeout. With the default `--max-search-seconds 0`, the implemented search stages are not stopped just because the initial window elapsed.
-- Optional `--max-search-seconds N` is a separate total-search cap. Leave it at 0 (default) to avoid imposing that cap.
+- The initial window is an assessment interval, not a hard timeout. The currently implemented search does not stop merely because this interval elapsed.
+- `--max-search-seconds N` is a separate total-search cap. Its default is 0 (no total time cap); a positive value imposes that cap.
 - Ctrl+C requests a controlled stop; the current alpha then uses the exact binary fallback for the active block.
 
-The current candidate engine is incomplete: it does not guarantee a compact k for every block. If its implemented search stages finish without a witness, the exact binary fallback preserves the data but does not prove minimum k.
-
-## Command line
-
-```text
-powerfile encode <input-file> <encoded-file> [--threads N] [--initial-window N] [--search-window-seconds N] [--max-search-seconds N]
-powerfile decode <encoded-file> <restored-file>
-```
-
-`--initial-window 5` is an initial assessment window, not a hard timeout. `--max-search-seconds 0` means no automatic time limit for the implemented search. A positive value sets the total search limit. Ctrl+C requests a controlled stop; the current alpha then uses the exact binary fallback for the active block.
+**Important limitation:** removing the old 4096-bit bypass means large blocks now enter the implemented candidate search, but this does not turn the alpha into a complete general k solver. The current search still tests only a one-power form and a linear-plus-power form. If these finite search stages finish without a witness, the binary fallback preserves data exactly but does not prove minimum k or guarantee finding every possible first k representation.
 
 ## Verify round trip (Windows PowerShell)
 
