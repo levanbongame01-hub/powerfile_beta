@@ -426,3 +426,37 @@
 
 - Kết quả này phải được đồng bộ cùng nội dung tương ứng vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
 - PowerFile vẫn là development build; chưa hoàn thành Beta.
+
+
+## 62. Kết quả sửa nút thắt Big Integer — CI Windows/Linux PASS — 15-12-2026
+
+### 62.1. Source đã sửa
+
+- Commit: `650c6a6c39f3724ab5fdb4efb6e25f98d28855a0`.
+- Trong `src/core.cpp`, thay hai phép chia Big Integer `limit / factor` của `pow_limited()` bằng helper `product_exceeds_limit(a,b,limit)`.
+- Helper dùng `boost::multiprecision::msb` để phát hiện sớm trường hợp chắc chắn tích vượt giới hạn; các trường hợp còn lại đều thực hiện phép nhân Big Integer chính xác rồi so sánh. Không dùng floating point, không cắt cụt, không đổi archive format.
+- Cả result-bound và square-bound đều sử dụng helper mới.
+
+### 62.2. Kết quả workflow #116
+
+- Workflow: 49553156629; source commit đúng là `650c6a6c...`; Windows job 152572626041 và Linux job 152572626226 đều completed/success.
+- **Windows:** Configure/Build PASS; CTest PASS 1/1, tổng CTest **0.78 giây**.
+- **Linux:** Configure/Build PASS; CTest PASS 1/1, tổng CTest **0.43 giây**.
+- Trước sửa, workflow #112 CTest Windows mất **117.65 giây**. Sau sửa là **0.78 giây**, nhanh hơn khoảng **151 lần** theo thời gian CTest.
+- Windows micro-timing cho record gây lỗi cũ `base=3486784401, exponent=2`: square-bound và result-bound exact-multiply-check đều hiển thị 0 µs ở độ phân giải log; tổng tính power khoảng **11 µs** (trước đây riêng result-bound division khoảng 58.74 giây). Lượt decode ngoài cũng khoảng **12 µs**.
+- Windows integration encode + internal decode + byte comparison + external decode hoàn tất trong khoảng **18 ms**; archive 48 byte, 2 records.
+- Linux record `base=3, exponent=40` tổng power khoảng **15–19 µs**; integration khoảng 10 ms.
+- Toàn bộ format fixtures, solver integration và round-trip byte comparison đều PASS; không bỏ fixture hay assertion.
+
+### 62.3. Kết luận
+
+- **ĐÃ SỬA VÀ ĐÃ KIỂM THỬ:** Nút thắt phép chia Big Integer gây chậm trên Windows đã được loại bỏ trong đường code được kiểm thử.
+- **ĐÃ KIỂM THỬ:** Windows và Linux đều Configure/Build/CTest PASS.
+- **ĐÃ KIỂM THỬ:** Solver integration archive được encode, internal decode, external decode và so sánh byte chính xác.
+- Kết quả này xác nhận hiệu quả rất lớn đối với fixture tái hiện lỗi; không được suy rộng thành benchmark cho mọi kích thước file, mọi loại record hoặc mọi phần cứng.
+- Vẫn cần benchmark file lớn và dữ liệu đại diện, kiểm thử archive lỗi/các biên số học, GUI thủ công, installer và cài/gỡ trên Windows sạch. Không đồng nghĩa toàn bộ sản phẩm đã hoàn thành Beta.
+
+### 62.4. Đồng bộ
+
+- Kết quả workflow #116 được ghi vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- Xác minh độc lập ba tệp và comment Issue sau cập nhật.
