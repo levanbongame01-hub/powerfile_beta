@@ -1,8 +1,9 @@
 
 
-## CI refresh — run 49531977011 (2026-12-15)
+## CI result update — run 49532486304 (2026-12-15)
 
-- Linux: **PASS** — CMake Configure, Build and CTest all succeeded on workflow head fe2da5a242b5ef2e455641ae034b76e66172d85a (includes source tranche fa67159452e17748bfb7c57041503e7ffd936484).
-- Windows: **IN PROGRESS** — checkout passed; Boost header installation was still running. Configure, build and CTest had not yet started. No Windows pass/fail conclusion is available.
-- Run 49531817063 was cancelled before configure/build/test completed and is not a validation result.
-- The release remains a development build. Do not start performance benchmarking as a release-quality claim until Windows CI completes; 5/10/30-second solver benchmarks, GUI manual validation and installer/install-uninstall checks are still outstanding.
+- Linux: **PASS** — Configure, Build and CTest succeeded.
+- Windows: **PARTIAL** — Boost installation and CMake configure succeeded; core, CLI, Win32 GUI (`PowerFile.exe`) and test executable all compiled. The earlier Boost include-path build failure is resolved in this run.
+- Windows CTest: **FAIL** — `powerfile_format_tests` terminated with Segmentation Fault after 0.01 seconds. The CI log contains no stack trace, so the exact crashing statement/root cause is not yet established. The two direct solver checks run first in the test source are the first isolation target, not a confirmed cause.
+- Required next action: isolate the failing test stage and capture a Windows diagnostic; do not disable or bypass the test. Solver benchmarks, manual GUI validation and installer/install-uninstall checks remain pending.
+- Release status remains development-only; Windows CI is not green and Beta is not complete.
