@@ -254,11 +254,12 @@ private:
     bool published_=false;
     bool sealed_=false;
 };
-bool files_equal(const fs::path& a,const fs::path& b) {
+bool files_equal(const fs::path& a,const fs::path& b,const Options& options) {
     std::ifstream left(a,std::ios::binary), right(b,std::ios::binary);
     if (!left || !right) throw std::runtime_error("Không mở được tệp để đối chiếu byte.");
     std::array<char,1024*1024> x{},y{};
     for (;;) {
+        check_cancel(options);
         left.read(x.data(),static_cast<std::streamsize>(x.size()));
         right.read(y.data(),static_cast<std::streamsize>(y.size()));
         const auto nx=left.gcount(), ny=right.gcount();
@@ -321,6 +322,7 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
     }
     if (in.peek()!=std::char_traits<char>::eof())
         throw std::runtime_error("Tệp nguồn dài hơn kích thước đã đo; hủy kết quả để tránh mất dữ liệu.");
+    check_cancel(options);
     report(options,Phase::Verifying,completed,blocks,"Đang kiểm tra giải mã ngược từng byte");
     // Independent read-back: decode the just-written temporary archive, then
     // compare every byte with the original before publishing the archive.
@@ -328,8 +330,10 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
     fs::path verify_path=temp.path();
     verify_path += ".roundtrip-check";
     try {
-        decode_file(temp.path(),verify_path);
-        const bool identical=files_equal(source,verify_path);
+        Options verify_options;
+        verify_options.cancel=options.cancel;
+        decode_file(temp.path(),verify_path,verify_options);
+        const bool identical=files_equal(source,verify_path,options);
         std::error_code cleanup_ec; fs::remove(verify_path,cleanup_ec);
         if (!identical) throw std::runtime_error("Đối chiếu round-trip thất bại: dữ liệu khôi phục khác tệp nguồn.");
     } catch (...) {
