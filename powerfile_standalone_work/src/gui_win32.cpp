@@ -11,6 +11,8 @@
 #include <atomic>
 #include <string>
 #include <memory>
+#include <vector>
+#include <utility>
 
 #pragma comment(lib,"comctl32.lib")
 #pragma comment(lib,"comdlg32.lib")
@@ -100,11 +102,6 @@ void start_worker(bool encode,const std::filesystem::path& source,const std::fil
         try {
             powerfile::Options options;
             options.cancel=&g_cancel;
-            options.progress=[](const powerfile::Progress& p) {
-                auto* message=new ProgressMessage{true,p};
-                // The direction flag is set by the worker's local callback below.
-                (void)message;
-            };
             options.progress=[encode](const powerfile::Progress& p) {
                 auto* message=new ProgressMessage{encode,p};
                 if(!PostMessageW(g_window,WM_POWERFILE_PROGRESS,0,reinterpret_cast<LPARAM>(message))) delete message;
