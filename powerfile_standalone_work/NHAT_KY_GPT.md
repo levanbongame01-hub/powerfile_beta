@@ -2210,3 +2210,37 @@ Người dùng xác nhận: sau khi chốt định dạng Header/Padding và quy
 - **CHƯA KIỂM THỬ:** Chưa chạy build mới hoặc test mới trong phiên này.
 - **CẦN NGƯỜI DÙNG XÁC NHẬN:** Giao diện cuối cùng là ứng dụng cửa sổ Windows (GUI) hay tiếp tục CLI. Không tự coi recipe installer hiện tại là phần mềm đã phát hành.
 - **LƯU Ý:** Không cam kết solver chứng minh k_min cho mọi block 2^24 bit nếu chưa có thuật toán, chứng minh và benchmark tương ứng. Exact fallback chỉ là bảo toàn dữ liệu, không phải tối ưu nén.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Người dùng xác nhận giao diện cửa sổ và tiến trình)
+
+## 36. Quyết định UX đã được người dùng xác nhận
+
+Người dùng xác nhận PowerFile phải dùng **giao diện cửa sổ Windows**, đồng thời yêu cầu chọn nơi lưu khi khôi phục tệp gốc và hiển thị thanh tiến trình cho cả hai chiều xử lý.
+
+### 36.1. Yêu cầu chính thức
+
+1. **Ứng dụng GUI Windows:** Giao diện cửa sổ là giao diện sản phẩm chính. CLI nếu được giữ lại chỉ là phương án phụ trợ/automation, không thay thế GUI.
+2. **Chọn nơi lưu tệp gốc:** Khi hợp nhất/giải mã file PowerFile, phải mở hộp thoại cho người dùng chọn thư mục và tên tệp khôi phục. Nếu người dùng hủy chọn đường dẫn thì không chạy tác vụ. Không tự ý ghi đè tệp đang tồn tại; phải xác nhận rõ. Đầu ra được ghi vào tệp tạm, xác minh xong mới công bố thành tệp đích.
+3. **Tiến trình phân rã/mã hóa:** Có thanh tiến trình thể hiện phần trăm, số block hoàn tất/tổng block, giai đoạn và trạng thái. Khi solver đang xử lý một block mà chưa đo được tiến độ nội bộ, hiển thị trạng thái/hoạt động thay vì tạo phần trăm giả.
+4. **Tiến trình hợp nhất/giải mã:** Có thanh tiến trình riêng, thể hiện phần trăm, số block đã giải mã và ghi an toàn/tổng block, giai đoạn và trạng thái. Chỉ báo hoàn tất sau khi xác minh kích thước đầu ra khớp Header và tệp đích được công bố thành công.
+5. **Trạng thái giao diện:** Phân biệt chờ, đang chạy, xác minh, hoàn tất, đã hủy và thất bại; cửa sổ không được treo trong khi xử lý nền.
+
+### 36.2. Đồng bộ SPEC
+
+- Đã bổ sung mục 12 vào powerfile_standalone_work/SPEC.md.
+- SPEC commit: 40d9d95ce05438960246ed32e48d50e1cf06d7d1.
+- SPEC blob SHA mới: 92fd0e2e042a9958ff8f06bf9bec0cf12b0fe773.
+- Các yêu cầu GUI, Save As, tiến trình phân rã và tiến trình hợp nhất hiện là yêu cầu đã xác nhận.
+- Ngôn ngữ giao diện, bố cục chi tiết và framework GUI vẫn chưa chốt; sẽ được lựa chọn trong thiết kế triển khai, không tự ghi là quyết định của người dùng.
+
+### 36.3. Trạng thái thực hiện
+
+- **ĐÃ THỰC HIỆN:** Đọc SPEC trước; đọc nhật ký GPT theo các phần trên nhánh main; ghi nhận xác nhận GUI và yêu cầu tiến trình.
+- **ĐÃ THỰC HIỆN:** Cập nhật SPEC mục 12.
+- **CHƯA THỰC HIỆN:** Chưa viết giao diện GUI, hộp thoại Save As hoặc các thanh tiến trình trong mã nguồn.
+- **CHƯA KIỂM THỬ:** Chưa build GUI, chưa chạy thử chọn đường dẫn, chưa kiểm thử tiến trình encode/decode và chưa tạo installer.
+- **BƯỚC TIẾP THEO:** Thiết kế kiến trúc GUI/worker và triển khai theo giai đoạn; ưu tiên format v1 an toàn và kiểm thử round-trip trước khi đóng gói giao diện hoàn chỉnh.
+- **GHI CHÚ LỊCH SỬ:** Mục 35.4 từng ghi “cần người dùng xác nhận GUI hay CLI”. Quyết định mới tại mục 36 thay thế trạng thái chờ đó; nội dung cũ được giữ nguyên để bảo toàn lịch sử.
