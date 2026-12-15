@@ -2579,3 +2579,41 @@ Người dùng làm rõ và xác nhận nguyên tắc sản phẩm: **k_min khô
 - **ĐÃ THỰC HIỆN:** Đăng cùng nội dung quyết định lên GitHub Issue #1.
 - **ĐÃ KIỂM THỬ:** Đọc lại độc lập hai tệp và xác minh Issue #1 có bình luận tương ứng.
 - **CHƯA THỰC HIỆN:** Lượt này chỉ chốt mục tiêu sản phẩm/tài liệu; chưa thay đổi thuật toán hay mã nguồn.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Rà soát tiến độ và xác định lỗi Windows CI)
+
+## 46. Trạng thái kiểm thử sau tranche solver thời gian
+
+### 46.1. CI và lỗi Windows được xác định
+
+- Run 49530327881 trên commit 98f7b18e998c163006696a5ef250d87df0361e2d đã hoàn tất: Linux **PASS**, Windows **FAIL**.
+- Linux: configure, build và CTest đều PASS.
+- Windows: CMake configure PASS; compile thành công core, CLI và GUI, tạo được `PowerFile.exe`. Bước build test target thất bại vì `tests/format_tests.cpp` include `solver.hpp`, nhưng target `powerfile_format_tests` không nhận include path của Boost: MSVC báo không tìm thấy `boost/multiprecision/cpp_int.hpp`.
+- Do lỗi build test target, Windows CTest bị bỏ qua. Đây là lỗi cấu hình dependency/include của test target; chưa có bằng chứng cho thấy GUI source không biên dịch.
+- MSVC cũng phát ra warning C4267 ở solver.cpp do chuyển đổi size_t sang unsigned int; chưa phải lỗi build nhưng cần rà soát để loại nguy cơ mất dữ liệu.
+- Run 49529867245 bị cancel; run 49531049838 hiện pending và chưa tạo job tại thời điểm kiểm tra. Không ghi nhận hai run này là Windows pass.
+
+### 46.2. Trạng thái sản phẩm hiện tại
+
+- **ĐÃ THỰC HIỆN:** Format v1, streaming block, Big Integer, encoder/decoder, read-back verification, GUI Win32, CLI, solver time-bounded ban đầu, thời gian tùy chỉnh 5 giây/block.
+- **ĐÃ KIỂM THỬ:** Linux CI pass cho source solver (run 49530327881).
+- **ĐÃ KIỂM THỬ MỘT PHẦN:** Windows đã configure và compile core/CLI/GUI, nhưng toàn job fail ở test target do thiếu Boost include propagation.
+- **CHƯA KIỂM THỬ:** Windows CTest; encode→decode integration test có bật solver; benchmark block 2 MiB theo 5/10/30 giây; GUI thủ công; installer và cài đặt thực tế.
+- **CHƯA HOÀN THÀNH:** Nâng chất lượng solver theo mục tiêu Beta, kiểm thử thực tế chất lượng k trong ngân sách thời gian và phát hành bản cài đặt.
+
+### 46.3. Bước tiếp theo
+
+1. Sửa CMake để target test nhận đúng Boost include/dependency, đồng thời kiểm tra các chuyển đổi size_t trong solver.
+2. Chạy lại Linux/Windows CI và yêu cầu cả hai CTest pass.
+3. Thêm encode→decode integration test với solver bật và xác nhận byte-for-byte.
+4. Benchmark block 2 MiB ở 5/10/30 giây: ghi k, thời gian thực tế, số candidate, dung lượng archive và RAM.
+5. Sau đó mới kiểm tra GUI trên Windows và đóng gói installer.
+
+### 46.4. Đồng bộ
+
+- Đã cập nhật TEST_REPORT.md, RELEASE_STATUS.md và mục 46 của NHAT_KY_GPT.md.
+- Đã đăng nội dung trạng thái tương ứng lên GitHub Issue #1.
+- Đã đọc lại độc lập các tài liệu và xác minh phần trạng thái mới sau khi ghi.
