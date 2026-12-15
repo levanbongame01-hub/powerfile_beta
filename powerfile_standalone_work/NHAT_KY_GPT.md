@@ -219,3 +219,41 @@
 - **CHƯA KẾT LUẬN:** Chưa xác định fixture/pha gây ra 189.45 giây; chưa thực hiện tối ưu hiệu năng Core.
 - **BƯỚC TIẾP THEO:** Lấy log Windows và Linux từ cùng workflow, so sánh từng fixture/pha. Chỉ sau đó mới tối ưu có mục tiêu và chạy regression/round-trip đầy đủ.
 - PowerFile vẫn là development-only; chưa hoàn thành Beta.
+
+
+## 56. Kết quả đo phân pha CTest và khoanh vùng nút thắt Solver tích hợp — 15-12-2026
+
+### 56.1. Kết quả CI workflow 90
+
+- Workflow run: 49543997883 (run #90), URL: https://github.com/levanbongame01-hub/powerfile_beta/actions/runs/49543997883.
+- **ĐÃ KIỂM THỬ — Windows:** Configure PASS; build Core/CLI/Win32 GUI/test PASS; CTest PASS 1/1 trong **202.61 giây**.
+- **ĐÃ KIỂM THỬ — Linux:** Configure PASS; Build PASS; CTest PASS 1/1 trong **0.36 giây**.
+- Windows và Linux đều xanh; lỗi SegFault trước đây không tái xuất hiện.
+
+### 56.2. Timing Windows đã xác định được
+
+- Tám fixture round-trip thông thường đều nhanh. Fixture ngẫu nhiên 131,071 byte chỉ mất **212 ms tổng** (encode 177 ms, decode 33 ms, compare 1 ms); không phải nguyên nhân chính của thời gian CTest hơn 200 giây.
+- Solver integration dùng nguồn 2 MiB, chỉ đặt giá trị 3^40 + 5 ở 8 byte cuối, và cấu hình ngân sách tìm kiếm **2 giây/block**.
+- Giai đoạn từ trước đến sau encode_file() tích hợp mất khoảng **101.13 giây** (12:52:56.410 → 12:54:37.542). Đây là thời gian toàn hàm, gồm encode, solver và bước tự giải mã/đối chiếu nội bộ; chưa thể quy toàn bộ thời gian này cho riêng solver.
+- Lời gọi decode_file() bên ngoài mất khoảng **100.89 giây** (12:54:37.542 → 12:56:18.432).
+- Hai giai đoạn trên chiếm gần như toàn bộ 202.61 giây của Windows CTest. Linux hoàn tất toàn test trong 0.36 giây.
+
+### 56.3. Kết luận và hướng điều tra
+
+- **ĐÃ XÁC ĐỊNH:** Nút thắt không nằm ở fixture ngẫu nhiên 131 KB; nằm trong đường xử lý Solver integration 2 MiB, đặc biệt encode_file và decode_file.
+- **CHƯA XÁC ĐỊNH:** Câu lệnh/hàm nội bộ gây chậm. Không kết luận solver vượt ngân sách 2 giây hay Boost Big Integer là nguyên nhân khi chưa có timing nội bộ.
+- Cần bổ sung đo riêng: chuyển block bytes thành Big Integer, optimize_block và thời gian thực tế của solver, ghi residual, decode nội bộ dùng để xác minh encode, từng pha trong decode_file (đọc record, hợp nhất lũy thừa, dựng block, ghi output).
+- Giữ nguyên fixture, assertion, định dạng archive và xác minh byte-for-byte. Không giảm dữ liệu test hoặc bỏ xác minh để làm CI nhanh.
+- Chỉ tối ưu sau khi timing nội bộ chỉ ra đúng nút thắt; sau tối ưu phải chạy lại Windows/Linux CTest và kiểm chứng round-trip.
+
+### 56.4. Trạng thái phát hành
+
+- **ĐÃ KIỂM THỬ:** Windows/Linux Configure, Build và CTest đều PASS trong workflow 90.
+- **ĐANG ĐIỀU TRA:** Chênh lệch hiệu năng Windows/Linux và thời gian bất thường của Solver integration.
+- **CHƯA KIỂM THỬ:** Benchmark solver 5/10/30 giây trên dữ liệu đại diện; GUI thủ công; installer và cài/gỡ trên Windows sạch.
+- PowerFile vẫn là development build; chưa đủ điều kiện tuyên bố Beta hoàn chỉnh.
+
+### 56.5. Đồng bộ
+
+- Ghi nhận kết quả workflow 90 và hướng điều tra này trong TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- Xác minh độc lập các tệp và comment sau khi cập nhật.
