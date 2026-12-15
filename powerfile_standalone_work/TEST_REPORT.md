@@ -119,3 +119,15 @@
 - **Root cause CONFIRMED:** large arbitrary-precision integer division by the small factor in the result-bound check. This is measured evidence, not a hypothesis.
 - Exact optimization planned: use bit-length lower-bound checks, then exact Big Integer multiplication/comparison only when needed. Preserve all overflow/bound semantics, archive validation and byte-for-byte round-trip; do not use floating point or remove fixtures.
 - Fix and post-fix CI are **not yet implemented/verified**. Development-only; not Beta-ready.
+
+
+## Performance fix verified — workflow #116 (2026-12-15)
+
+- Source commit: `650c6a6c39f3724ab5fdb4efb6e25f98d28855a0`.
+- Replaced Big Integer division-based bounds in `pow_limited()` with exact bit-length precheck plus exact Big Integer multiplication/comparison. No floating point, no format change, no weakened validation.
+- Workflow 49553156629: Windows and Linux Configure/Build/CTest all PASS. Windows CTest **0.78 s**, Linux CTest **0.43 s**, 1/1 tests each.
+- Previous Windows CTest in workflow #112: **117.65 s**; current: **0.78 s**, about **151x faster** for this test suite.
+- Windows reproducer record `base=3486784401, exponent=2`: exact-multiply bound checks report 0 µs at log resolution; total power about **11 µs** (previous result-bound division ~58.74 s). External decode power about 12 µs.
+- Windows integration (encode, internal decode/compare, external decode) about **18 ms**. Full format fixtures, solver integration and byte-for-byte round-trip passed.
+- Linux CTest 0.43 s; integration about 10 ms; base=3 exponent=40 power calculation 15–19 µs.
+- **Verified for this regression fixture.** Do not generalize to all workloads. Further large-file benchmarks, malformed-archive/boundary tests, manual GUI and installer tests remain. Product remains development-only, not Beta-complete.
