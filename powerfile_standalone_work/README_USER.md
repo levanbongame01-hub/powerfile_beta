@@ -1,45 +1,59 @@
-# PowerFile Standalone Edition (packaging prototype)
+# PowerFile 0.5.0 — exact round-trip core + Windows GUI preview
 
-## For end users
+## What is implemented in this development build
 
-The intended Windows release is a self-contained `PowerFile_Setup.exe` or a portable ZIP containing `powerfile.exe` and documentation. End users will **not** need Visual Studio, CMake, Git, vcpkg, Python, or Boost installed.
+- A native Windows window application (PowerFile.exe) with source-file selection.
+- Separate progress bars for decomposition/encoding and merge/restoration.
+- The restore workflow requires the user to choose the output path with Save As.
+- A CLI (powerfile.exe) remains available for automation and tests.
+- Format v1 uses the exact 32-byte PWFL header specified in SPEC.md.
+- Files are processed as 2 MiB blocks using exact Boost.Multiprecision integers.
+- The decoder validates header fields, block count, separators, term records, block range and zero-padding bits.
+- Both encode and decode write to a temporary file and publish only after validation. Existing destination files are not overwritten.
+- Before publishing an encoded archive, the program independently decodes the temporary archive and compares every restored byte with the source file.
 
-This source package is not itself a Windows installer. A Windows executable must be built and tested on Windows (or by a Windows CI runner) before a Setup.exe can be published.
+## Important algorithm limitation
 
-## What this prototype does
+For values up to UINT32_MAX, the encoder writes one exact term. For larger blocks, this development version uses an exact binary decomposition. This guarantees an exact sum and supports exact restoration, but it does not prove or guarantee the minimum number of terms k. Do not interpret the result as optimally compressed. The general OPTIMAL_PROVEN solver is not implemented yet.
 
-- Reads files and processes 2^24-bit blocks.
-- Uses exact Boost.Multiprecision integer arithmetic for accepted values and decoding.
-- Provides encode/decode commands and a binary exact fallback.
-- Includes experimental search flags documented below.
+## Supported input and format
 
-## Important algorithm limits
+- Current implementation accepts ordinary byte-aligned files.
+- Each block is 2^24 bits (2 MiB).
+- Integer conversion is MSB-first.
+- Header fields and 64-bit term records are Big-endian.
+- Format v1 is the 32-byte PWFL header defined in SPEC.md.
+- The format currently has no cryptographic checksum field. The encoder performs a full byte-for-byte read-back check before publishing its archive; a separately altered archive can only be validated structurally and mathematically unless compared with its original source.
 
-This is still an alpha, not the completed LAG solver. The search prototype is restricted to small inputs (up to 4096 bits); a full 2^24-bit block uses the exact binary fallback. The fallback preserves data exactly but does not minimize the number of terms. The current search does not implement exhaustive P-P, general beam/backtracking, a complete k>=3 solver, proof ledger, or full resumable checkpoints. Do not interpret a successful round trip as proof of optimal compression.
+## Use the Windows GUI
 
-## Search-time options
+1. Open PowerFile.exe.
+2. For PHÂN RÃ / MÃ HÓA, choose the source file, then choose a new .pwf destination.
+3. For HỢP NHẤT / KHÔI PHỤC, choose the .pwf file, then choose the original file's output name and folder in Save As.
+4. Watch the corresponding progress bar. A block is counted only after it has been processed and written/validated.
+5. If you cancel, the operation stops at a safe block boundary and the unfinished temporary file is removed.
 
-- Default initial window: **5 seconds per block**.
-- Change it with `--initial-window N` or the equivalent `--search-window-seconds N`.
-- Example: `powerfile encode input.bin output.pwf --search-window-seconds 30` uses a 30-second initial window.
-- The initial window is an assessment interval, not a hard timeout. The currently implemented search does not stop merely because this interval elapsed.
-- `--max-search-seconds N` is a separate total-search cap. Its default is 0 (no total time cap); a positive value imposes that cap.
-- Ctrl+C requests a controlled stop; the current alpha then uses the exact binary fallback for the active block.
+The application refuses to overwrite an existing destination. Choose a new name. Cancelling Save As means no decode operation is started.
 
-**Important limitation:** removing the old 4096-bit bypass means large blocks now enter the implemented candidate search, but this does not turn the alpha into a complete general k solver. The current search still tests only a one-power form and a linear-plus-power form. If these finite search stages finish without a witness, the binary fallback preserves data exactly but does not prove minimum k or guarantee finding every possible first k representation.
-
-## Verify round trip (Windows PowerShell)
+## CLI (developer/automation)
 
 ```powershell
-Set-Content -NoNewline -Encoding Byte .\sample.bin ([byte[]](0,1,2,3,127,128,254,255))
-.\powerfile.exe encode .\sample.bin .\sample.pwf --threads 1 --max-search-seconds 1
-.\powerfile.exe decode .\sample.pwf .\restored.bin
-$h1 = (Get-FileHash .\sample.bin -Algorithm SHA256).Hash
-$h2 = (Get-FileHash .\restored.bin -Algorithm SHA256).Hash
-if ($h1 -ne $h2) { throw 'Round-trip verification FAILED' }
-'Round-trip verification PASSED'
+.\powerfile.exe encode .\source.bin .\archive.pwf
+.\powerfile.exe decode .\archive.pwf .\restored.bin
 ```
 
-## Build (developer only)
+The destination path must not already exist. The CLI prints block progress to the console.
 
-Building from source requires a C++17 compiler, CMake 3.20+, and Boost headers. These are developer dependencies only; they are not end-user runtime dependencies. See `scripts/build-windows.ps1`.
+## Build from source (developer only)
+
+Requires C++17, CMake 3.20+, Boost.Multiprecision headers and (for the Windows GUI) the Windows SDK/MSVC toolchain.
+
+```powershell
+.\scripts\build-windows.ps1 -BoostRoot C:\Libraries\boost
+```
+
+If Inno Setup's ISCC.exe is available, the script also creates PowerFile_Setup_0.5.0_x64.exe. Otherwise it creates the GUI/CLI payload only.
+
+## Verification status
+
+The repository includes CMake/CTest round-trip tests for empty files, zero data, short files, exact 2 MiB blocks, multi-block input, deterministic random input, invalid padding, truncated headers and destination overwrite protection. CI build/test status is reported separately in TEST_REPORT.md and GitHub Actions. A successful test run is not a claim of production readiness or optimal compression.
