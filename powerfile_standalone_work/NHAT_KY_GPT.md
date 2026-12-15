@@ -2244,3 +2244,47 @@ Người dùng xác nhận PowerFile phải dùng **giao diện cửa sổ Windo
 - **CHƯA KIỂM THỬ:** Chưa build GUI, chưa chạy thử chọn đường dẫn, chưa kiểm thử tiến trình encode/decode và chưa tạo installer.
 - **BƯỚC TIẾP THEO:** Thiết kế kiến trúc GUI/worker và triển khai theo giai đoạn; ưu tiên format v1 an toàn và kiểm thử round-trip trước khi đóng gói giao diện hoàn chỉnh.
 - **GHI CHÚ LỊCH SỬ:** Mục 35.4 từng ghi “cần người dùng xác nhận GUI hay CLI”. Quyết định mới tại mục 36 thay thế trạng thái chờ đó; nội dung cũ được giữ nguyên để bảo toàn lịch sử.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Kiểm tra kiến trúc mã nguồn sau khi chốt GUI)
+
+## 37. Kiểm tra hiện trạng source/build/installer
+
+Sau khi ghi nhận yêu cầu GUI, đã đọc lại các tệp triển khai hiện tại trên main:
+- powerfile_standalone_work/CMakeLists.txt
+- powerfile_standalone_work/src/main.cpp
+- powerfile_standalone_work/scripts/build-windows.ps1
+- powerfile_standalone_work/installer/PowerFile.iss
+- powerfile_standalone_work/README_USER.md
+- powerfile_standalone_work/RELEASE_STATUS.md
+
+### 37.1. Hiện trạng xác minh từ mã nguồn
+
+1. Source hiện chỉ có CLI; chưa có cửa sổ, control, hộp thoại chọn tệp hoặc progress bar GUI.
+2. CMake chỉ tạo executable powerfile từ src/main.cpp; chưa có GUI target hoặc liên kết Windows UI libraries.
+3. Build script Windows chỉ copy powerfile.exe CLI và tài liệu vào dist; chưa build GUI.
+4. Inno Setup hiện tạo shortcut kiểu Command Prompt; không có shortcut mở ứng dụng cửa sổ.
+5. Source vẫn ghi Header cũ: magic 8 byte PWRFILE1, version và block size là uint32. Điều này không tương thích Header 32 byte PWFL theo SPEC mục 11.
+6. Công thức block count hiện tại dùng (original_bits + BLOCK_BITS - 1) / BLOCK_BITS, cần thay bằng phép chia + số dư để tránh overflow.
+7. Encode/decode hiện mở trực tiếp output với truncate; chưa thực hiện temporary output + verify + publish an toàn như SPEC 11.7.
+8. Decode chưa đọc/kiểm tra hai trường padding trong Header theo SPEC mới.
+9. Tiến trình hiện chỉ in ra stderr theo dòng console; chưa có callback/progress event để cập nhật giao diện.
+10. README, release status và installer đều đang mô tả/đóng gói prototype CLI; chưa thể gọi đây là bản GUI hay installer hoàn chỉnh.
+
+### 37.2. Hướng kỹ thuật đề xuất
+
+- Đề xuất dùng **Win32 native GUI** (Windows API + Common Controls + Windows Shell file dialogs) để tạo ứng dụng cửa sổ mà không thêm runtime GUI bên ngoài. Đây là lựa chọn kỹ thuật đề xuất của quá trình triển khai, không phải yêu cầu framework do người dùng chỉ định.
+- Tách core xử lý khỏi giao diện; worker thread thực hiện encode/decode và gửi progress events về UI thread để cửa sổ không bị treo.
+- Dùng hộp thoại Save As của Windows cho đường dẫn khôi phục; hủy hộp thoại thì không bắt đầu decode.
+- Tạo progress model dùng chung cho CLI/test và GUI; chỉ tăng tiến độ block sau khi block đã hoàn tất/được xác minh, không bịa phần trăm nội bộ solver.
+- Ưu tiên sửa format v1 theo SPEC, parser/writer và temporary output trước; sau đó mới gắn GUI, progress, installer và kiểm thử Windows.
+
+### 37.3. Trạng thái
+
+- **ĐÃ THỰC HIỆN:** Đọc và kiểm tra các tệp source/build/installer/tài liệu nêu trên; xác định các điểm không tương thích với SPEC và các phần GUI còn thiếu.
+- **ĐỀ XUẤT:** Dùng Win32 native GUI, worker thread và progress events; chưa coi framework này là quyết định người dùng đã xác nhận.
+- **CHƯA THỰC HIỆN:** Chưa sửa source, CMake, build script hoặc installer trong lượt kiểm tra này.
+- **CHƯA KIỂM THỬ:** Chưa build GUI, chưa build Windows, chưa test parser/writer mới, Save As hoặc progress bars.
+- **BƯỚC TIẾP THEO:** Refactor core và sửa format v1 an toàn, thêm test; sau đó triển khai Win32 GUI và đóng gói installer.
