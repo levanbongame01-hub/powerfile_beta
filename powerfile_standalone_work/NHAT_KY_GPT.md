@@ -2125,3 +2125,41 @@ Người dùng yêu cầu hoàn thiện ba phần: (1) bố trí chính xác 32 
 - **CHƯA KIỂM THỬ:** Chưa build, chưa chạy parser test, chưa chạy round-trip. Các quy tắc kiểm tra ở trên là yêu cầu kiểm thử tiếp theo, không phải kết quả test đã chạy.
 - **BƯỚC TIẾP THEO:** Kiểm tra lại SPEC, journal và Issue #1 sau khi đồng bộ; sau đó mới chuyển sang thiết kế/triển khai parser-writer khi quy trình dự án cho phép.
 
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Xác nhận giới hạn dung lượng và xử lý tệp lớn)
+
+## 34. Yêu cầu người dùng: tệp lớn phải khôi phục đúng độ dài, không tràn Header
+
+Người dùng hỏi cách bảo đảm khi phân giải một tệp lớn (ví dụ 10 GB), sau đó hợp nhất/giải mã, kích thước khôi phục không vượt hoặc sai so với nội dung mô tả trong Header.
+
+### 34.1. Giải thích và tính toán
+
+Header phiên bản 1 lưu OriginalBitLength bằng uint64 theo đơn vị bit, không lưu độ dài tệp mã hóa. Do đó:
+- Tệp 10 GB thập phân = 10,000,000,000 byte = 80,000,000,000 bit.
+- Mỗi block = 2^24 bit = 2 MiB.
+- 80,000,000,000 / 16,777,216 = 4,768 block đầy đủ, dư 6,234,112 bit.
+- BlockCount = 4,769.
+- Padding cuối = 16,777,216 - 6,234,112 = 10,543,104 bit.
+- Tệp 10 GiB = 10,737,418,240 byte = 85,899,345,920 bit, chia hết cho block size, nên có đúng 5,120 block và padding 0.
+
+### 34.2. Quy tắc an toàn kích thước được bổ sung vào SPEC
+
+- OriginalBitLength là uint64 theo bit; chuyển từ byte sang bit phải kiểm tra FileSizeBytes <= UINT64_MAX/8 trước phép nhân 8.
+- Giới hạn byte tối đa cho nguồn byte-aligned là floor((2^64-1)/8) = 2^61-1 byte. Vượt giới hạn phải từ chối an toàn trước khi encode, không wrap/truncate.
+- BlockCount tiếp tục tính bằng thương + chỉ báo số dư, không dùng công thức cộng có thể tràn.
+- Mọi bộ đếm byte/bit, offset, phép cộng dồn, buffer size và chuyển kiểu đều phải kiểm tra tràn; không dùng kiểu 32 bit cho kích thước/offset tệp.
+- Encode/decode phải streaming theo block/buffer, không nạp toàn bộ tệp 10 GB vào RAM.
+- Header mô tả kích thước nguồn; kích thước file mã hóa được xác định bằng dữ liệu record và EOF, không lấy kích thước file mã hóa làm độ dài nguồn.
+- Decode ghi tuần tự ra tệp đích tạm; chỉ báo thành công khi số bit/byte đầu ra khớp chính xác Header và các kiểm tra round-trip/format đều đạt.
+- Nếu chỉ hỗ trợ tệp byte, OriginalBitLength phải chia hết cho 8. Nếu hỗ trợ bitstream không nguyên byte, phải có quy ước byte cuối rõ ràng, không tự làm tròn.
+
+### 34.3. Trạng thái
+
+- **ĐÃ THỰC HIỆN:** Tính toán ví dụ 10 GB và 10 GiB; bổ sung mục 11.7 vào SPEC.md; ghi mục 34 vào nhật ký GPT.
+- **CHƯA THỰC HIỆN:** Chưa sửa mã nguồn I/O, bộ đếm, parser hoặc writer.
+- **CHƯA KIỂM THỬ:** Chưa chạy tệp 10 GB thực tế, chưa benchmark RAM/I/O, chưa kiểm tra round-trip file lớn.
+- **BƯỚC TIẾP THEO:** Đồng bộ nội dung này lên Issue #1 và xác minh ba nơi; sau đó kiểm tra triển khai thực tế có dùng bộ đếm/offset 64 bit và streaming hay chưa.
+
