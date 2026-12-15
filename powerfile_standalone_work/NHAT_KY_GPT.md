@@ -1,29 +1,40 @@
 
 
-# BỔ SUNG NHẬT KÝ — 15-12-2026 (Cập nhật CI sau sửa Boost và thêm integration test)
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Windows build đã qua, CTest phát hiện crash runtime)
 
-## 48. Linux đã PASS; Windows vẫn đang chạy
+## 49. Sửa được lỗi Boost build; Windows test executable bị Segmentation Fault
 
-### 48.1. Kết quả CI mới nhất
+### 49.1. CI mới nhất
 
-- Workflow run: **49531977011**; head commit: `fe2da5a242b5ef2e455641ae034b76e66172d85a`. Workflow head bao gồm tranche mã nguồn tại commit `fa67159452e17748bfb7c57041503e7ffd936484` và các commit cập nhật tài liệu.
-- **ĐÃ KIỂM THỬ — Linux:** Configure, Build và Test (CTest) đều PASS.
-- **CHƯA KIỂM THỬ XONG — Windows:** Checkout PASS; tại thời điểm kiểm tra job vẫn đang cài Boost headers. Các bước Configure, Build GUI/CLI/tests và CTest chưa bắt đầu. Không được ghi nhận Windows PASS hoặc FAIL.
-- Run `49531817063` đã bị hủy trong bước Configure trên Linux và cài Boost trên Windows; run này không cung cấp kết quả xác minh.
+- Workflow run: `49532486304`; workflow head commit: `d650e17a3025d2e7969797e9d449f8f663af69df`, bao gồm source tranche tại `fa67159452e17748bfb7c57041503e7ffd936484` cùng các commit tài liệu.
+- **ĐÃ KIỂM THỬ — Linux:** Configure, Build và CTest PASS.
+- **ĐÃ KIỂM THỬ — Windows build:** Boost headers cài đặt thành công; CMake Configure PASS; biên dịch thành công thư viện core, CLI, Win32 GUI (`PowerFile.exe`) và `powerfile_format_tests.exe`.
+- **ĐÃ XÁC NHẬN:** Lỗi trước đó do test target không nhận Boost include path đã được khắc phục trong run này.
+- **FAIL — Windows CTest:** `powerfile_format_tests` bị `SegFault` sau khoảng 0.01 giây. Log không có stack trace và không chỉ rõ câu lệnh gây crash.
 
-### 48.2. Ý nghĩa đối với tranche sửa lỗi
+### 49.2. Phạm vi điều tra hiện tại
 
-- Kết quả Linux xác nhận cấu hình/build/test trên Linux hoạt động với tranche CMake, solver và integration test mới.
-- **CHƯA XÁC NHẬN:** Windows đã nhận Boost include path đúng hay chưa; warning narrowing đã hết hay chưa; integration test solver-enabled có pass trên Windows hay chưa. Phải chờ Windows job hoàn tất.
-- **CHƯA THỰC HIỆN:** Benchmark solver trên block 2 MiB ở 5/10/30 giây; kiểm thử GUI thủ công; biên dịch và cài đặt/gỡ cài đặt installer.
+- Đọc lại `tests/format_tests.cpp`: chương trình chạy hai kiểm tra trực tiếp `optimize_block` trước khi tạo thư mục tạm và chạy các fixture format/round-trip.
+- Vì vậy, hai kiểm tra solver đầu file là mục tiêu cô lập đầu tiên; **chưa có bằng chứng** xác nhận chính xác kiểm tra nào hoặc hàm nào gây crash.
+- Không được kết luận lỗi là do solver chỉ dựa trên vị trí của các test trong source. Cần thêm stage marker có flush, tách test độc lập hoặc lấy Windows stack trace để xác định.
+- Không được bỏ qua/vô hiệu hóa test chỉ để làm CI xanh.
 
-### 48.3. Trạng thái phát hành
+### 49.3. Trạng thái phần mềm
 
-- PowerFile vẫn là development build, chưa đủ điều kiện tuyên bố Beta hoàn chỉnh.
-- Bước kế tiếp: theo dõi run `49531977011` đến khi Windows hoàn tất. Nếu lỗi, lấy log đúng step và sửa theo nguyên nhân thực tế. Chỉ sau khi Windows CTest PASS mới chuyển sang benchmark solver và kiểm thử GUI/installer.
+- **ĐÃ KIỂM THỬ:** Linux CI pass; Windows build của core/CLI/GUI/tests pass.
+- **CHƯA KIỂM THỬ PASS:** Windows CTest; solver-enabled integration test trên Windows chưa thể được coi là pass vì test process crash.
+- **CHƯA THỰC HIỆN:** Benchmark solver block 2 MiB tại 5/10/30 giây; kiểm thử GUI thủ công; kiểm thử installer và cài/gỡ trên Windows sạch.
+- PowerFile vẫn là development build, chưa đủ điều kiện công bố Beta hoàn chỉnh.
 
-### 48.4. Đồng bộ
+### 49.4. Bước tiếp theo
 
-- **ĐÃ THỰC HIỆN:** Cập nhật mục 48 trong nhật ký; cập nhật TEST_REPORT.md và RELEASE_STATUS.md với cùng trạng thái CI.
-- **ĐÃ THỰC HIỆN:** Đăng cùng nội dung mục 48 lên GitHub Issue #1.
-- **CHƯA KIỂM THỬ XONG:** Cần xác minh lại nội dung ba tài liệu và Issue comment sau khi ghi.
+1. Tách test solver, format và solver-enabled integration thành các test case/CTest target riêng hoặc thêm marker có flush để xác định stage crash.
+2. Chạy lại Windows CI và lấy diagnostic/stack trace; sửa nguyên nhân thực tế, không né test.
+3. Yêu cầu Linux và Windows CTest cùng PASS trước khi benchmark 5/10/30 giây.
+4. Tiếp tục GUI thủ công và installer sau khi test runtime ổn định.
+
+### 49.5. Đồng bộ
+
+- **ĐÃ THỰC HIỆN:** Cập nhật mục 49 vào nhật ký, TEST_REPORT.md và RELEASE_STATUS.md.
+- **ĐÃ THỰC HIỆN:** Đăng nội dung mục 49 lên GitHub Issue #1.
+- **CHƯA KIỂM THỬ XONG:** Cần đọc lại độc lập cả ba tệp và xác minh bình luận Issue sau khi ghi.
