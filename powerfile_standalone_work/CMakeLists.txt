@@ -15,7 +15,7 @@ if(NOT BOOST_INCLUDE_DIR)
 endif()
 
 add_library(powerfile_core src/core.cpp src/solver.cpp)
-target_include_directories(powerfile_core PUBLIC src PRIVATE "${BOOST_INCLUDE_DIR}")
+target_include_directories(powerfile_core PUBLIC src "${BOOST_INCLUDE_DIR}")
 if(MSVC)
     set_property(TARGET powerfile_core PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     target_compile_options(powerfile_core PRIVATE /O2 /W4 /EHsc /utf-8)
