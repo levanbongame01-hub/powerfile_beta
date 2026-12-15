@@ -592,3 +592,12 @@ Các mục dưới đây là lộ trình thực hiện tuần tự; chỉ chuy�
 - Commit sửa source liên tiếp: `579b7aac8388369dd14c50b47790c57b50317238` (solver), `8b5e2f400cc698f34288885bddb8726a6a63de25` (core giữ binary fallback), `4fcc6771e41df3c6f3d4916e0b144019d2f1fd83` (gỡ test không hợp lệ). Ba workflow trung gian 132/133 bị cancelled bởi commit kế tiếp; workflow #134 (`49566312295`) đang pending trên source cuối tại thời điểm ghi.
 - **CHƯA KIỂM THỬ:** Chưa có build/CTest Windows/Linux hoặc benchmark hậu sửa. Chưa khẳng định đã khắc phục time overrun hay cải thiện k. Chờ workflow #134.
 - Mục tiêu tiếp theo sau khi CI xanh: chạy lại benchmark 1 giây/block; đo encode time, k, archive bytes, round-trip; nếu còn overrun, profile chính xác bước Big Integer đang chặn deadline. Không được tuyên bố k≤25 hoặc tối ưu toàn cục.
+
+
+## 68. Tạo nhật ký toán học riêng để nghiên cứu hướng thuật toán mới — 15-12-2026
+
+- **ĐÃ THỰC HIỆN:** Tạo tệp `powerfile_standalone_work/NHAT_KY_TOAN_HOC.md` để lưu riêng các phát biểu, định nghĩa, công thức, chứng minh, phản ví dụ, độ phức tạp và kết quả kiểm chứng toán học.
+- **Mục đích:** Người dùng sẽ trình bày hướng giải quyết thuật toán mới; nội dung sẽ được ghi lại và phân tích từng bước trước khi quyết định có cập nhật SPEC hoặc source hay không.
+- **NGUYÊN TẮC:** Phân biệt phát biểu người dùng, giả thiết, giả thuyết, kết quả đã chứng minh và kết quả thực nghiệm. Không tự biến ý tưởng chưa xác nhận thành quyết định thiết kế.
+- **CHƯA THỰC HIỆN:** Chưa có thuật toán mới, chưa sửa SPEC, source, archive format, encoder hoặc decoder.
+- **BƯỚC TIẾP THEO:** Chờ người dùng trình bày ý tưởng; ghi nguyên ý vào nhật ký toán học rồi kiểm tra tính đúng đắn, khả năng bảo toàn dữ liệu, độ phức tạp và tác động đến mã hóa/giải mã.
