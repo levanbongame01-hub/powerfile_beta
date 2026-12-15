@@ -2362,3 +2362,30 @@ Người dùng yêu cầu bắt đầu viết mã và nhấn mạnh ưu tiên s�
 - SPEC commit bổ sung mục 13: b892f014933f5232833cf6f754ad540b946a8c33.
 - Các mã nguồn và tài liệu đã được commit trực tiếp trên main; commit cuối cùng tại thời điểm ghi cần được xác minh lại từ branch head.
 - **BƯỚC TIẾP THEO:** Chờ Windows CI; sửa mọi lỗi compile/test; kiểm thử malformed records/separators và các biên padding; sau đó chạy GUI trên Windows, hoàn thiện build/installer. Chưa tuyên bố sản phẩm hoàn tất hoặc phát hành.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Kết quả Windows CI đầu tiên và sửa runtime test)
+
+## 39. Windows CI đã compile được GUI, phát hiện lỗi liên kết ở test target
+
+### 39.1. Kết quả CI
+
+- Workflow run: 49522296213.
+- Job Linux: **PASS** (configure, build, CTest).
+- Job Windows: configure thành công; **Win32 GUI target đã compile và tạo PowerFile.exe**.
+- Windows job thất bại ở bước link executable test PowerFile_format_tests.exe, không phải do source GUI. Log báo LNK2038 RuntimeLibrary mismatch: core library dùng MT_StaticRelease, trong khi test object dùng MD_DynamicRelease; kéo theo LNK2005/LNK1169.
+- Vì bước build chung thất bại, Windows CTest chưa được chạy.
+
+### 39.2. Sửa lỗi
+
+- Đã bổ sung MSVC_RUNTIME_LIBRARY = MultiThreaded (Debug tương ứng MultiThreadedDebug) cho target powerfile_format_tests trong CMakeLists.txt, đồng bộ với core/CLI/GUI.
+- CMake fix commit: 1c49755f027cf6de001e2e2c50d5191a72f29ede.
+- **CHƯA KIỂM THỬ LẠI:** Fix này đang chờ Windows CI của commit mới hoàn tất.
+
+### 39.3. Trạng thái
+
+- **ĐÃ THỰC HIỆN:** Đọc log Windows CI, xác định lỗi runtime mismatch; xác nhận GUI executable đã compile; sửa cấu hình runtime của test target.
+- **CHƯA KIỂM THỬ:** Chưa có Windows CTest pass; chưa chạy GUI thủ công.
+- **BƯỚC TIẾP THEO:** Chờ Windows CI sau commit CMake fix; nếu build/test pass, tiếp tục kiểm thử GUI và installer. Nếu lỗi khác xuất hiện, sửa theo log thực tế.
