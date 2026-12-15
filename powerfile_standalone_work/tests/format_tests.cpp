@@ -71,7 +71,11 @@ int main() {
             const auto dst=root/("dst-"+std::to_string(index));
             write_bytes(src,data);
             std::cerr << "STAGE 6 fixture " << index << " source written" << std::endl;
-            powerfile::encode_file(src,enc,fast_options);
+            auto fixture_options=fast_options;
+            if (index==0) fixture_options.diagnostic=[](const std::string& message) {
+                std::cerr << "DIAG " << message << std::endl;
+            };
+            powerfile::encode_file(src,enc,fixture_options);
             std::cerr << "STAGE 6 fixture " << index << " encoded" << std::endl;
             powerfile::decode_file(enc,dst);
             std::cerr << "STAGE 6 fixture " << index << " decoded" << std::endl;
