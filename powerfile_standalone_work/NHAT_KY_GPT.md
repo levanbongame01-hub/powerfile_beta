@@ -2617,3 +2617,39 @@ Người dùng làm rõ và xác nhận nguyên tắc sản phẩm: **k_min khô
 - Đã cập nhật TEST_REPORT.md, RELEASE_STATUS.md và mục 46 của NHAT_KY_GPT.md.
 - Đã đăng nội dung trạng thái tương ứng lên GitHub Issue #1.
 - Đã đọc lại độc lập các tài liệu và xác minh phần trạng thái mới sau khi ghi.
+
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Sửa dependency Boost, thêm integration test solver và rà soát narrowing)
+
+## 47. Đã sửa cấu hình include, thêm kiểm thử tích hợp và loại cảnh báo chuyển kiểu đã xác định
+
+### 47.1. Thay đổi mã nguồn
+
+- **ĐÃ THỰC HIỆN:** Sửa `CMakeLists.txt`: chuyển `${BOOST_INCLUDE_DIR}` thành include directory PUBLIC của `powerfile_core`. Lý do: `solver.hpp` là public header và trực tiếp include Boost.Multiprecision; mọi target phụ thuộc core (đặc biệt `powerfile_format_tests`) phải kế thừa include path này.
+- **ĐÃ THỰC HIỆN:** Bổ sung integration test trong `tests/format_tests.cpp`: tạo block 2 MiB có giá trị `3^40 + 5`, chạy encoder với solver bật và ngân sách 2 giây/block, xác nhận encoder báo kết quả block, giải mã archive và so sánh byte-for-byte với nguồn.
+- **ĐÃ THỰC HIỆN:** Sửa ba khai báo trong `solver.cpp` dùng kiểu `unsigned` để nhận kết quả `boost::multiprecision::msb` sang `size_t`, đúng với kiểu chỉ số/kích thước trả về và loại cảnh báo MSVC C4267 đã quan sát ở các dòng 64, 287, 288.
+- Các commit:
+  - CMake Boost include propagation: `d7cb5c08e680bd437c96082aaa0af1cf92829cb2`.
+  - Solver-enabled encode/decode integration test: `4906f073366c99da78e1c691fdfcc4465d735558`.
+  - Sửa kiểu chỉ số bit/narrowing: `fa67159452e17748bfb7c57041503e7ffd936484`.
+
+### 47.2. Kiểm thử CI
+
+- Workflow mới nhất tại thời điểm ghi: run `49531817063`, source commit `fa67159452e17748bfb7c57041503e7ffd936484`.
+- Linux và Windows jobs đã được tạo nhưng còn QUEUED/PENDING khi kiểm tra; **CHƯA KIỂM THỬ XONG**. Không ghi nhận build hoặc CTest pass cho commit mới này.
+- Run trước `49530327881` xác nhận nguyên nhân lỗi Windows là test target thiếu Boost include path; các cảnh báo C4267 tương ứng với việc nhận kết quả `msb` vào kiểu `unsigned`.
+- **CHƯA XÁC NHẬN:** CMake fix đã giải quyết C1083 trên MSVC hay chưa; các cảnh báo C4267 đã biến mất hay chưa; integration test có pass trên Linux/Windows hay không.
+
+### 47.3. Benchmark và trạng thái phát hành
+
+- **CHƯA THỰC HIỆN:** Benchmark block 2 MiB ở 5/10/30 giây; chưa có số liệu k, elapsed thực tế, số candidate, kích thước archive và RAM.
+- **CHƯA THỰC HIỆN:** Kiểm thử GUI thủ công, Inno Setup installer, cài đặt/gỡ cài đặt trên Windows sạch.
+- PowerFile vẫn là development build, chưa đủ điều kiện tuyên bố Beta release hoàn chỉnh.
+
+### 47.4. Đồng bộ
+
+- **ĐÃ THỰC HIỆN:** Cập nhật CMake, test và solver trên nhánh `main`.
+- **ĐÃ THỰC HIỆN:** Ghi mục 47 vào `NHAT_KY_GPT.md`, cập nhật `TEST_REPORT.md` và `RELEASE_STATUS.md`.
+- **CHƯA XÁC MINH:** Cần đọc lại độc lập cả ba tệp sau khi ghi và kiểm tra Issue #1 có bình luận khớp nội dung mục 47.
+- **BƯỚC TIẾP THEO:** Theo dõi run 49531817063; nếu Windows vẫn lỗi, đọc log mới rồi sửa đúng lỗi thực tế. Chỉ sau khi CI xanh mới chuyển sang benchmark solver 5/10/30 giây và kiểm thử GUI/installer.
+
