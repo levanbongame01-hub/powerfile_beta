@@ -42,3 +42,14 @@
 - MSVC reported C4267 size_t-to-unsigned warnings in solver.cpp.
 - This is not a verified Windows release build yet. GUI manual tests, installer, install/uninstall, and real-world solver benchmarks remain outstanding.
 - Next engineering task: fix CMake test dependency propagation and review narrowing conversions, then rerun CI.
+
+
+## Latest engineering tranche — 2026-12-15 (CI pending)
+
+- **Implemented:** Boost include directory is now PUBLIC on powerfile_core so dependent test targets inherit the header dependency used by solver.hpp.
+- **Implemented:** Added solver-enabled 2 MiB encode/decode round-trip integration test using the exact integer 3^40 + 5 and a 2-second/block budget.
+- **Implemented:** Changed Boost msb() result receivers to size_t at the three MSVC C4267 warning sites.
+- **Not yet verified:** CI run 49531817063 (source commit fa67159452e17748bfb7c57041503e7ffd936484) was queued/pending when checked. Do not mark Windows build or CTest as passing until its completed logs confirm both.
+- **Not yet verified:** New integration test, 5/10/30-second solver benchmarks, GUI manual tests and installer/install-uninstall checks.
+
+Release remains a development build; no completed Beta release is claimed.
