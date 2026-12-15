@@ -134,3 +134,33 @@
 
 - Nội dung mục 52 phải được đồng bộ với TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
 - Sau khi ghi, xác minh độc lập cả ba tệp và comment Issue.
+
+## 53. Sửa nguyên nhân có khả năng cao gây Windows SegFault trong đối chiếu round-trip — 15-12-2026
+
+### 53.1. Bằng chứng và phân tích nguyên nhân
+
+- Workflow `49540272776` cho thấy Windows CTest chạy qua cả hai solver unit checks, fixture 0 ghi file nguồn thành công, và `encode_file()` đi qua checkpoint `encode: internal decode returned` trước khi process SegFault.
+- Trong `files_equal()`, mã cũ khai báo hai biến cục bộ `std::array<char,1024*1024> x{}, y{}`. Hai mảng chiếm tổng cộng 2 MiB stack ngay khi vào hàm.
+- Đây là nguyên nhân phù hợp với vị trí crash và khác biệt nền tảng: stack mặc định của thread Windows có thể nhỏ hơn 2 MiB, trong khi Linux CI có stack lớn hơn. Vì vậy stack overflow khi vào `files_equal()` là chẩn đoán có cơ sở mạnh.
+- Trước khi CI mới xác nhận, cần ghi nhận đây là **nguyên nhân được xác định từ mã nguồn và dấu vết**, chưa phải kết quả đã kiểm thử thành công trên Windows.
+
+### 53.2. Bản sửa đã đẩy lên main
+
+- Commit: `a3382e2945ede391e8a19b4c11c65d8964c52531`.
+- Chuyển hai bộ đệm đối chiếu 1 MiB từ `std::array` cục bộ trên stack sang `std::vector<char>` cấp phát trên heap.
+- Giữ nguyên kích thước buffer, vòng lặp đọc, kiểm tra số byte đọc, so sánh từng byte, kiểm tra EOF và xử lý hủy tác vụ.
+- Không bỏ bước xác minh round-trip; không thay đổi định dạng file hoặc thuật toán solver.
+- Bộ test fixture tệp rỗng hiện có sẽ đi qua đúng đường code này và là regression test trực tiếp cho lỗi stack overflow.
+
+### 53.3. Trạng thái
+
+- **ĐÃ THỰC HIỆN:** Sửa cấp phát bộ đệm của `files_equal()` và đẩy commit lên `main`.
+- **CHƯA KIỂM THỬ:** Chưa có kết quả CI sau commit `a3382e2`; chưa được tuyên bố Windows SegFault đã hết.
+- **CHỜ XÁC NHẬN:** Windows và Linux Configure/Build/CTest phải hoàn tất PASS.
+- Nếu Windows vẫn lỗi, tiếp tục dùng callback DIAG hiện có để khoanh vùng checkpoint kế tiếp; không coi giả thuyết stack overflow là kết luận cuối cùng khi chưa có CI.
+
+### 53.4. Đồng bộ nhật ký
+
+- Ghi cùng nội dung kỹ thuật vào `TEST_REPORT.md`, `RELEASE_STATUS.md` và GitHub Issue #1.
+- Sau khi cập nhật, đọc lại độc lập các tệp và bình luận Issue để xác nhận đồng bộ.
+- PowerFile vẫn ở trạng thái development build cho đến khi toàn bộ kiểm thử và các cổng phát hành còn lại hoàn tất.
