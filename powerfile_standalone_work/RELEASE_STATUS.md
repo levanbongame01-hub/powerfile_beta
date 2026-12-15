@@ -10,14 +10,17 @@
 - [x] Native Win32 GUI source with source selection, Save As restoration, two progress bars, background worker and safe block-boundary cancellation.
 - [x] CLI retained for automation.
 - [x] CMake/CTest format tests and Linux CI workflow.
+- [x] Initial anytime k-search module integrated into block encoding; default 5 seconds per block, configurable in Win32 GUI and CLI.
+- [x] Exact Big Integer validation for every selected power; binary residual fallback preserves exact reconstruction when the search budget expires.
+- [x] Solver reports `OPTIMAL_PROVEN` only for a verified one-term solution; other cases remain `BEST_FOUND`.
 - [x] Windows build job added to CI; result pending.
 
 ## Verified
 
 - [x] Linux CMake configure/build passed in GitHub Actions on commit d8ee8a6d31e6da90d920ae25cf544cf89ba600e3.
 - [x] CTest format suite passed: 1/1 test, including 8 round-trip fixtures plus header, padding, truncated-header and overwrite-protection checks.
-- [ ] Windows/MSVC build of GUI and CLI.
-- [ ] Windows CTest run.
+- [ ] Windows/MSVC build of GUI and CLI after the latest solver integration.
+- [ ] Windows CTest run after the latest solver integration.
 - [ ] Manual Windows GUI tests (open/save dialogs, progress bars, cancellation, Unicode paths, large files).
 - [ ] Compile and validate Inno Setup installer on Windows.
 - [ ] Install/uninstall test on a clean Windows machine.
@@ -25,7 +28,7 @@
 
 ## Known limitations
 
-- General minimum-k solver is not implemented. For blocks larger than UINT32_MAX, exact binary decomposition guarantees reconstruction but does not guarantee minimum term count.
+- The current time-bounded beam/LAG candidate search is an initial heuristic, not a complete global k-min solver. General k=2 and k>=3 optimality proofs are not implemented. If the time budget expires, exact binary residual decomposition guarantees reconstruction but does not guarantee minimum term count.
 - Format v1 has no embedded cryptographic checksum. The encoder performs byte-for-byte read-back verification before publishing; an independently modified archive cannot be authenticated against its original source without an external reference.
-- The Windows GUI source and installer recipe are not yet verified by a completed Windows CI run.
+- The Windows GUI source and installer recipe are not yet verified by a completed Windows CI run. The latest prior Windows CI compiled the GUI and CLI but its CTest process crashed; a decoder change now skips importing all-zero limbs, and this fix still needs CI confirmation.
 - No production installer is currently available. Do not distribute this development build as a finished release.
