@@ -503,3 +503,28 @@ Các mục dưới đây là lộ trình thực hiện tuần tự; chỉ chuy�
 - **ĐÃ SỬA / ĐÃ KIỂM THỬ:** helper bit-length + exact multiplication/comparison; CI Windows/Linux PASS ở workflow #116.
 - **CHƯA HOÀN THÀNH:** benchmark file lớn, kiểm thử archive hỏng/biên số học, profiling các workload đại diện, GUI thủ công và installer.
 - Mục 63 được đồng bộ cùng nội dung tương ứng vào `TEST_REPORT.md`, `RELEASE_STATUS.md` và GitHub Issue #1. Sau cập nhật phải xác minh riêng từng nơi.
+
+
+## 64. Tạo Issue riêng quản lý thứ tự công việc hoàn thiện PowerFile Beta — 15-12-2026
+
+### 64.1. Issue theo dõi mới
+- **ĐÃ THỰC HIỆN:** Tạo GitHub Issue #2: “Thứ tự công việc hoàn thiện PowerFile Beta theo mức độ ưu tiên”.
+- URL: https://github.com/levanbongame01-hub/powerfile_beta/issues/2
+- Issue #2 là bảng công việc chính để theo dõi tiến độ theo thứ tự ưu tiên; giữ Issue #1 làm nhật ký thảo luận/kỹ thuật tổng hợp như quy ước hiện tại.
+
+### 64.2. Danh sách ưu tiên đã đưa vào Issue #2
+1. Kiểm thử tính đúng đắn và độ bền của Decoder: archive hỏng, record 64-bit cụt, separator sai/vị trí sai, trailing data, base/exponent biên uint32, lũy thừa sát/vượt giới hạn block; bảo đảm từ chối archive lỗi an toàn và round-trip archive hợp lệ.
+2. Benchmark file lớn và dữ liệu đại diện: nhiều kích thước và loại dữ liệu; đo thời gian encode/decode, throughput, archive size, k từng block, CPU/RAM trên Windows/Linux.
+3. Profiling và tối ưu nút thắt tiếp theo: chỉ sửa điểm nghẽn đã được đo, so sánh trước/sau và giữ nguyên tính chính xác.
+4. Kiểm thử GUI thủ công trên Windows: chọn file, encode/decode, time budget, progress, cancel, lỗi, output và quy trình thực tế.
+5. Đóng gói và kiểm thử cài đặt: release candidate/installer, cài mới trên Windows sạch, chạy, nâng cấp, gỡ cài đặt và kiểm tra phụ thuộc.
+
+### 64.3. Quy tắc theo dõi
+- Thực hiện tuần tự theo Issue #2; không đánh dấu hoàn thành khi chưa có bằng chứng test/CI phù hợp.
+- Đồng bộ các kết quả kỹ thuật vào NHAT_KY_GPT.md, TEST_REPORT.md, RELEASE_STATUS.md và Issue #1 theo quy trình dự án.
+- Issue #2 ghi rõ solver chưa chứng minh k tối ưu toàn cục cho mọi N; trạng thái BEST_FOUND/OPTIMAL_PROVEN phải phản ánh đúng bằng chứng. Tối ưu phần cứng thích ứng vẫn sau Beta.
+- Việc tạo Issue chỉ thiết lập kế hoạch; **CHƯA THỰC HIỆN** các hạng mục kỹ thuật liệt kê trong Issue.
+
+### 64.4. Trạng thái
+- **ĐÃ THỰC HIỆN:** Issue #2 đã được tạo và chứa đủ 5 ưu tiên, tiêu chí hoàn thành và bối cảnh performance fix workflow #116.
+- **CHƯA THỰC HIỆN:** Bắt đầu Priority 1 — kiểm thử Decoder.
