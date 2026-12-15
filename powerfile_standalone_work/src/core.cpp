@@ -441,7 +441,8 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
         check_cancel(options);
         cpp_int other_sum=0;
         std::vector<uint64_t> power2_limbs(static_cast<size_t>(kBlockBits/64),0);
-        auto accept_record=[&](uint64_t rec) {
+        uint64_t block_record_count = 0;
+        auto accept_record=[&](uint64_t rec) { 
             ++block_record_count;
             const uint32_t base=static_cast<uint32_t>(rec>>32);
             const uint32_t exponent=static_cast<uint32_t>(rec);
@@ -452,7 +453,6 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
                 if (other_sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
             }
         };
-        uint64_t block_record_count = 0;
         diagnose(options, "decode block: before reading records");
         if (block+1<h.blocks) {
             // Non-final block ends only at its required zero separator.
