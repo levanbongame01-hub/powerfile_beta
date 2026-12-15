@@ -194,3 +194,28 @@
 
 - Ghi nhận kết quả workflow 82 và chênh lệch thời gian vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
 - Xác minh độc lập nội dung sau khi cập nhật.
+
+ 
+## 55. Bổ sung đo thời gian từng fixture để truy nguyên CTest Windows chậm — 15-12-2026
+
+### 55.1. Quan sát ban đầu
+
+- Workflow 82 đã xác nhận Windows CTest PASS nhưng mất 189.45 giây; Linux CTest PASS trong 0.24 giây.
+- Kiểm tra source test cho thấy fixture ngẫu nhiên 131,071 byte được đưa qua encode/decode, có thể tạo hàng trăm nghìn bản ghi theo fallback nhị phân. Đây là một nghi vấn hợp lý về chi phí I/O/bản ghi, **chưa phải nguyên nhân đã được đo xác nhận**.
+- Core hiện ghi từng bản ghi qua nhiều lần `ostream::put` và đọc từng bản ghi bằng `istream::read`; chưa được phép kết luận đây là nút thắt nếu chưa có timing phân pha.
+
+### 55.2. Công cụ đo đã thêm
+
+- Commit test: `30942b9d8ab410063e490fdbb9df9373673af8aa`.
+- Bổ sung đo `steady_clock` riêng cho encode, decode, byte-compare và tổng thời gian của từng fixture; log gồm index và kích thước dữ liệu.
+- Commit workflow: `b3d18caa8cb7128cc4e8c9e51b13a4e656c16d85`.
+- Đổi CTest sang `--verbose` để log timing vẫn xuất hiện khi test PASS; giữ nguyên toàn bộ fixture và assertion.
+- Không thay đổi thuật toán Core, định dạng archive, dữ liệu fixture hoặc expected result.
+
+### 55.3. Trạng thái
+
+- **ĐÃ THỰC HIỆN:** Thêm instrumentation đo từng pha và cấu hình CI hiển thị log test thành công.
+- **CHƯA KIỂM THỬ:** Chờ workflow trên commit `b3d18ca`; chưa có số liệu phân pha Windows mới.
+- **CHƯA KẾT LUẬN:** Chưa xác định fixture/pha gây ra 189.45 giây; chưa thực hiện tối ưu hiệu năng Core.
+- **BƯỚC TIẾP THEO:** Lấy log Windows và Linux từ cùng workflow, so sánh từng fixture/pha. Chỉ sau đó mới tối ưu có mục tiêu và chạy regression/round-trip đầy đủ.
+- PowerFile vẫn là development-only; chưa hoàn thành Beta.
