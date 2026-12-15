@@ -187,7 +187,9 @@ public:
             throw std::runtime_error("Thư mục đích không tồn tại.");
         const auto tick=std::chrono::steady_clock::now().time_since_epoch().count();
         for (unsigned i=0;i<100;++i) {
-            temp_=parent/(destination_.filename().wstring()+L".powerfile-tmp-"+std::to_wstring(tick)+L"-"+std::to_wstring(i));
+            fs::path candidate=destination_.filename();
+            candidate += ".powerfile-tmp-"+std::to_string(tick)+"-"+std::to_string(i);
+            temp_=parent/candidate;
             if (!fs::exists(temp_)) break;
             temp_.clear();
         }
@@ -202,11 +204,17 @@ public:
         }
     }
     std::ostream& stream() { return stream_; }
-    void publish() {
+    const fs::path& path() const { return temp_; }
+    void seal() {
+        if (sealed_) return;
         stream_.flush();
         if (!stream_) throw std::runtime_error("Lỗi flush tệp tạm.");
         stream_.close();
         if (stream_.fail()) throw std::runtime_error("Lỗi đóng tệp tạm.");
+        sealed_=true;
+    }
+    void publish() {
+        seal();
 #ifdef _WIN32
         if (!MoveFileW(temp_.c_str(),destination_.c_str()))
             throw std::runtime_error("Không thể công bố tệp đích (có thể tệp đã tồn tại hoặc bị khóa).");
@@ -222,7 +230,21 @@ private:
     fs::path destination_,temp_;
     std::ofstream stream_;
     bool published_=false;
+    bool sealed_=false;
 };
+bool files_equal(const fs::path& a,const fs::path& b) {
+    std::ifstream left(a,std::ios::binary), right(b,std::ios::binary);
+    if (!left || !right) throw std::runtime_error("Không mở được tệp để đối chiếu byte.");
+    std::array<char,1024*1024> x{},y{};
+    for (;;) {
+        left.read(x.data(),static_cast<std::streamsize>(x.size()));
+        right.read(y.data(),static_cast<std::streamsize>(y.size()));
+        const auto nx=left.gcount(), ny=right.gcount();
+        if (nx!=ny || !std::equal(x.begin(),x.begin()+nx,y.begin())) return false;
+        if (nx==0) return left.eof() && right.eof();
+        if (left.bad() || right.bad()) throw std::runtime_error("Lỗi đọc khi đối chiếu byte.");
+    }
+}
 void ensure_distinct_paths(const fs::path& source,const fs::path& destination) {
     const auto a=fs::absolute(source).lexically_normal();
     const auto b=fs::absolute(destination).lexically_normal();
@@ -277,9 +299,23 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
     }
     if (in.peek()!=std::char_traits<char>::eof())
         throw std::runtime_error("Tệp nguồn dài hơn kích thước đã đo; hủy kết quả để tránh mất dữ liệu.");
-    report(options,Phase::Verifying,completed,blocks,"Đang xác minh luồng đầu vào");
+    report(options,Phase::Verifying,completed,blocks,"Đang kiểm tra giải mã ngược từng byte");
+    // Independent read-back: decode the just-written temporary archive, then
+    // compare every byte with the original before publishing the archive.
+    temp.seal();
+    fs::path verify_path=temp.path();
+    verify_path += ".roundtrip-check";
+    try {
+        decode_file(temp.path(),verify_path);
+        const bool identical=files_equal(source,verify_path);
+        std::error_code cleanup_ec; fs::remove(verify_path,cleanup_ec);
+        if (!identical) throw std::runtime_error("Đối chiếu round-trip thất bại: dữ liệu khôi phục khác tệp nguồn.");
+    } catch (...) {
+        std::error_code cleanup_ec; fs::remove(verify_path,cleanup_ec);
+        throw;
+    }
     temp.publish();
-    report(options,Phase::Completed,completed,blocks,"Tệp PowerFile đã được công bố");
+    report(options,Phase::Completed,completed,blocks,"Đã xác minh byte-for-byte và công bố tệp PowerFile");
 }
 void decode_file(const fs::path& source,const fs::path& destination,const Options& options) {
     ensure_distinct_paths(source,destination);
