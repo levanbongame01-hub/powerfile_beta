@@ -2547,3 +2547,35 @@ Người dùng yêu cầu hoàn thiện mã nguồn. Đã đọc SPEC.md trướ
 - **CHƯA KIỂM THỬ XONG — Windows:** Job Windows vẫn đang ở bước cài Boost headers; chưa tới configure/build/CTest. Không được ghi nhận Windows pass.
 - Đã cập nhật TEST_REPORT.md để lưu kết quả Linux và trạng thái Windows.
 - **BƯỚC TIẾP THEO:** Chờ Windows CI; nếu CTest vẫn crash, lấy log và sửa theo lỗi thực tế. Sau khi CI ổn định, bổ sung test encode→decode có bật solver, benchmark block 2^24 bit ở 5/10/30 giây, rồi kiểm tra GUI/installer trên Windows.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Chốt mục tiêu Beta: tối ưu k theo thời gian, không theo đuổi k_min)
+
+## 45. Mục tiêu của Beta là nghiệm k tốt nhất trong thời gian người dùng cho phép
+
+Người dùng làm rõ và xác nhận nguyên tắc sản phẩm: **k_min không phải mục tiêu của bản Beta**. Mục tiêu là tìm nghiệm có số hạng (k) tốt nhất có thể, nhanh nhất có thể, trong ngân sách thời gian tìm kiếm do người dùng chọn.
+
+### 45.1. Quyết định đã xác nhận
+
+- Solver cần có nghiệm chính xác hợp lệ thật nhanh, rồi tiếp tục cải thiện nghiệm và giảm k trong thời gian còn lại (Anytime Optimization).
+- Ngân sách mặc định hiện tại là 5 giây/block; người dùng có thể thay đổi.
+- Khi hết thời gian, trả về nghiệm có k nhỏ nhất mà solver đã tìm thấy và xác minh chính xác trong lượt tìm kiếm đó; không chờ vô hạn để chứng minh không có nghiệm tốt hơn.
+- Tất cả nghiệm phải được xác minh bằng Big Integer/số học nguyên chính xác. Phương án dự phòng phải bảo đảm khôi phục dữ liệu chính xác.
+- Tăng thời gian chỉ tăng cơ hội tìm được k tốt hơn; không bảo đảm k giảm và không bảo đảm đạt k_min.
+- k_min chỉ là mốc tham chiếu toán học/nghiên cứu hoặc trường hợp có thể chứng minh nhanh; không phải mục tiêu bắt buộc, tiêu chí chặn phát hành hay thước đo thành công của Beta.
+- Chỉ số thành công của Beta là chất lượng k thực tế trong ngân sách thời gian, cùng tốc độ, độ ổn định và khả năng khôi phục chính xác.
+
+### 45.2. Điều chỉnh định hướng đặc tả
+
+- Mục 16 của SPEC.md được bổ sung để làm rõ quyết định mới nhất và ưu tiên của Beta.
+- Những mô tả cũ xem chứng minh k_min là mục tiêu số một/điều kiện thành công được hiểu lại theo quyết định mới này. Lịch sử cũ được giữ nguyên, không xóa.
+- “Trái tim” của Beta là bộ tối ưu k theo thời gian (time-bounded anytime optimizer), không phải bộ chứng minh k_min.
+
+### 45.3. Trạng thái và đồng bộ
+
+- **ĐÃ THỰC HIỆN:** Ghi quyết định vào SPEC.md và mục 45 của NHAT_KY_GPT.md trên nhánh main.
+- **ĐÃ THỰC HIỆN:** Đăng cùng nội dung quyết định lên GitHub Issue #1.
+- **ĐÃ KIỂM THỬ:** Đọc lại độc lập hai tệp và xác minh Issue #1 có bình luận tương ứng.
+- **CHƯA THỰC HIỆN:** Lượt này chỉ chốt mục tiêu sản phẩm/tài liệu; chưa thay đổi thuật toán hay mã nguồn.
