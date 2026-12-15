@@ -66,4 +66,36 @@
 - **ĐÃ XÁC NHẬN — ĐỊNH HƯỚNG:** Thực hiện tối ưu thích ứng theo cấp phần cứng sau khi Beta hoàn thành.
 - **ĐỀ XUẤT CHO GIAI ĐOẠN SAU BETA:** CPU/RAM detection, tự chọn cấu hình solver, điều phối luồng, SIMD/pipeline và benchmark theo thiết bị.
 - **CHƯA THỰC HIỆN / CHƯA KIỂM THỬ:** Toàn bộ hạng mục kỹ thuật tại mục 50; chưa được coi là tính năng hiện có.
+## 51. Kiểm tra lại trạng thái phần mềm và cô lập crash Windows tại fixture tệp rỗng
 
+### 51.1. Kết quả CI đã xác nhận
+
+- Workflow run `49537084112` (commit `dc610e5429ab104e6b35427444bcd2a3a4866747`): Linux Configure/Build/CTest PASS; Windows Configure và Build Core/CLI/GUI/test executable PASS; Windows CTest FAIL.
+- Stage marker của Windows CTest xác nhận hai kiểm tra solver (`3^40` và `3^40 + 5`) đều chạy qua.
+- Test tiến vào fixture định dạng đầu tiên `fixture 0` (tệp rỗng), rồi process bị SegFault. Chưa có marker bên trong fixture ở run này nên chưa xác định câu lệnh gây crash; không quy kết cho encode/decode/solver khi chưa có bằng chứng.
+
+### 51.2. Thay đổi điều tra đã đẩy lên main
+
+- Commit `16b5ece31669aab665c31d15178ea70790b7306b`.
+- Helper test `write_bytes` chỉ gọi `ostream::write` khi vector không rỗng. Đây là biện pháp phòng vệ cho trường hợp `data()` trả con trỏ rỗng khi kích thước ghi bằng 0; chưa phải nguyên nhân đã chứng minh.
+- Thêm marker sau từng bước ghi nguồn, encode, decode và so sánh của mỗi fixture để xác định điểm dừng nếu crash còn xảy ra.
+- Không thay đổi thuật toán Core/Solver trong commit điều tra này; không vô hiệu hóa hay bỏ qua test.
+
+### 51.3. CI mới nhất tại thời điểm ghi nhận
+
+- Workflow run `49538455799`, commit `16b5ece31669aab665c31d15178ea70790b7306b`.
+- Linux: PASS — Configure, Build và CTest hoàn tất thành công.
+- Windows: đang chạy bước cài Boost; Configure/Build/CTest chưa có kết quả tại thời điểm ghi nhận.
+- Thay đổi helper test chưa được xác nhận sửa crash Windows; phải chờ Windows CTest và đọc marker mới trước khi kết luận.
+
+### 51.4. Đánh giá tình trạng phần mềm
+
+- ĐÃ KIỂM THỬ: Linux CI pass; Windows compile Core/CLI/GUI/tests pass ở run trước; Windows solver unit checks pass ở run trước.
+- CHƯA ĐẠT: Windows CTest chưa pass; chưa chứng minh toàn bộ round-trip fixtures chạy ổn định trên Windows.
+- CHƯA KIỂM THỬ: Benchmark solver 5/10/30 giây, GUI thủ công, installer/cài đặt/gỡ cài đặt trên máy Windows sạch.
+- KẾT LUẬN: PowerFile đang ở trạng thái development build; chưa đủ bằng chứng để gọi là hoạt động ổn định hoàn toàn hoặc phát hành Beta.
+
+### 51.5. Đồng bộ
+
+- Ghi nhận kết quả và commit điều tra vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- Sau khi run `49538455799` hoàn tất, cập nhật kết quả Windows dựa trên log và marker thực tế; không giữ trạng thái pending nếu đã có kết quả cuối.
