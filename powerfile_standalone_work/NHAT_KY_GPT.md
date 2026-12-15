@@ -2163,3 +2163,50 @@ Header phiên bản 1 lưu OriginalBitLength bằng uint64 theo đơn vị bit, 
 - **CHƯA KIỂM THỬ:** Chưa chạy tệp 10 GB thực tế, chưa benchmark RAM/I/O, chưa kiểm tra round-trip file lớn.
 - **BƯỚC TIẾP THEO:** Đồng bộ nội dung này lên Issue #1 và xác minh ba nơi; sau đó kiểm tra triển khai thực tế có dùng bộ đếm/offset 64 bit và streaming hay chưa.
 
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Bắt đầu giai đoạn hoàn thiện phần mềm)
+
+## 35. Người dùng đồng ý chuyển sang hoàn thiện PowerFile
+
+Người dùng xác nhận: sau khi chốt định dạng Header/Padding và quy tắc tệp lớn, bắt đầu hoàn thiện phần mềm PowerFile.
+
+### 35.1. ĐÃ THỰC HIỆN — đọc tài liệu và kiểm kê repository
+
+- Đã đọc SPEC.md trước tiên: `powerfile_standalone_work/SPEC.md`, SHA `0feed6f8806ee0c03525441832d0dd54690b2061`.
+- Đã đọc toàn bộ NHAT_KY_GPT.md sau đó: SHA `df99a1153a51268c72f60e8b0c07281b1867352c`.
+- Đã kiểm tra cây repository trên nhánh main. Mã nguồn hiện nằm ở `powerfile_standalone_work/src/main.cpp`, không phải `src/main.cpp` tại thư mục gốc.
+- Các thành phần hiện có: CMakeLists.txt, mã C++17 CLI, README người dùng, script build Windows, script smoke test round-trip, recipe Inno Setup, RELEASE_STATUS.md và TEST_REPORT.md.
+- Chưa tìm thấy giao diện đồ họa, bộ kiểm thử parser tự động đầy đủ hoặc workflow Windows CI trong cây repository hiện tại.
+
+### 35.2. Các vấn đề kỹ thuật quan trọng phát hiện khi đọc mã
+
+1. **Header hiện tại không tương thích SPEC mới:** mã đang ghi magic 8 byte `PWRFILE1`, version và block size dưới dạng hai trường uint32; SPEC mục 11 yêu cầu magic 4 byte `PWFL`, version uint16, flags uint16, OriginalBitLength uint64, BlockCount uint64, hai padding word uint16 và Reserved uint32. Cùng có độ dài 32 byte nhưng layout khác nhau; không được phát hành file mới theo layout cũ.
+2. **Tính BlockCount có nguy cơ tràn:** mã đang dùng `(original_bits + BLOCK_BITS - 1) / BLOCK_BITS`; phải thay bằng thương + số dư theo SPEC.
+3. **Thiếu kiểm tra padding khi decode:** bộ giải mã chưa đọc trường padding theo Header mới và chưa xác minh các bit padding cuối bằng 0 trước khi bỏ chúng.
+4. **Tính an toàn đầu ra:** encode/decode hiện mở trực tiếp tệp đích với truncate; cần chuyển sang tệp tạm, xác minh xong mới thay thế đích để tránh để lại tệp đầu ra có vẻ hoàn chỉnh khi thao tác thất bại.
+5. **I/O và giới hạn kích thước:** cần rà soát mọi chuyển kiểu, offset, phép cộng dồn và số đếm; xác nhận không có đường nào thu hẹp xuống 32 bit.
+6. **Solver chưa hoàn chỉnh:** hiện chỉ có tìm kiếm ứng viên một lũy thừa và dạng một số hạng tuyến tính cộng một lũy thừa; phần còn lại dùng binary fallback exact. Fallback bảo toàn dữ liệu nhưng không chứng minh hoặc bảo đảm k tối thiểu.
+7. **Cửa sổ tìm kiếm chưa đúng hành vi đã thống nhất:** mã chưa chụp/chọn incumbent tốt nhất đúng tại mốc cửa sổ ban đầu; điều kiện log hiện tại không phản ánh chính xác mốc đó với block lớn.
+8. **Tài liệu chưa đồng bộ:** README còn mô tả giới hạn search 4096 bit và full-block binary fallback theo trạng thái cũ, trong khi mã hiện cho block lớn đi qua các stage ứng viên rồi fallback. Cần cập nhật sau khi hành vi được sửa và test.
+9. **Đóng gói Windows chưa hoàn tất:** installer .iss chỉ là recipe; RELEASE_STATUS xác nhận chưa có Windows executable, chưa chạy Windows test và chưa tạo Setup.exe. Script build hiện chỉ tạo payload; chưa tự compile installer.
+10. **Kiểm thử hiện có quá ít:** TEST_REPORT ghi nhận Linux build và ba round-trip mẫu; chưa có Windows/MSVC, malformed input, partial-block matrix, multi-block random data, file lớn, interruption/recovery hoặc installer tests.
+
+### 35.3. Trình tự hoàn thiện đề xuất
+
+- Giai đoạn A — khóa kiến trúc sản phẩm và UX Windows; xác nhận rõ GUI hay CLI.
+- Giai đoạn B — triển khai format v1 đúng SPEC, parser/writer an toàn, streaming, temporary output và kiểm tra round-trip.
+- Giai đoạn C — xây test tự động cho empty, zero blocks, 1 block, multi-block, partial block, corrupted/truncated file, overflow và file lớn.
+- Giai đoạn D — hoàn thiện solver; phân biệt OPTIMAL_PROVEN / BEST_FOUND / INCOMPLETE, không quảng cáo binary fallback là tối ưu.
+- Giai đoạn E — hoàn thiện tiến trình, hủy tác vụ, checkpoint/resume, log và báo cáo.
+- Giai đoạn F — build Windows x64, chạy kiểm thử trên Windows, tạo installer và kiểm tra cài/gỡ trên máy sạch.
+
+### 35.4. Trạng thái
+
+- **ĐÃ THỰC HIỆN:** Đọc SPEC và toàn bộ nhật ký; kiểm tra cây repository và các tệp build/source/test/installer; lập danh sách lỗi và hạng mục còn thiếu.
+- **CHƯA THỰC HIỆN:** Chưa sửa mã nguồn trong phiên kiểm kê này.
+- **CHƯA KIỂM THỬ:** Chưa chạy build mới hoặc test mới trong phiên này.
+- **CẦN NGƯỜI DÙNG XÁC NHẬN:** Giao diện cuối cùng là ứng dụng cửa sổ Windows (GUI) hay tiếp tục CLI. Không tự coi recipe installer hiện tại là phần mềm đã phát hành.
+- **LƯU Ý:** Không cam kết solver chứng minh k_min cho mọi block 2^24 bit nếu chưa có thuật toán, chứng minh và benchmark tương ứng. Exact fallback chỉ là bảo toàn dữ liệu, không phải tối ưu nén.
