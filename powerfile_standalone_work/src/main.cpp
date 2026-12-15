@@ -1,9 +1,11 @@
 #include "core.hpp"
 #include <iostream>
 #include <string>
+#include <limits>
+#include <cstdint>
 
 int main(int argc,char** argv) {
-    if (argc!=4) {
+    if (argc!=4 && argc!=5) {
         std::cerr << "PowerFile format v1\n"
                   << "  powerfile encode <source> <destination.pwf>\n"
                   << "  powerfile decode <source.pwf> <restored-file>\n"
@@ -12,6 +14,16 @@ int main(int argc,char** argv) {
     }
     const std::string mode=argv[1];
     powerfile::Options options;
+    if (argc == 5) {
+        if (mode != "encode") { std::cerr << "Tham số thời gian chỉ dùng với encode.\\n"; return 2; }
+        try {
+            size_t used = 0;
+            const unsigned long value = std::stoul(argv[4], &used, 10);
+            if (used != std::string(argv[4]).size() || value == 0 || value > std::numeric_limits<uint32_t>::max())
+                throw std::invalid_argument("invalid seconds");
+            options.optimization_time_seconds = static_cast<uint32_t>(value);
+        } catch (...) { std::cerr << "Thời gian phải là số nguyên dương (giây/block).\\n"; return 2; }
+    }
     options.progress=[](const powerfile::Progress& p) {
         const auto pct=p.total_blocks? (100.0*static_cast<double>(p.completed_blocks)/static_cast<double>(p.total_blocks)):100.0;
         std::cerr << "\r" << powerfile::phase_name(p.phase) << ": "
