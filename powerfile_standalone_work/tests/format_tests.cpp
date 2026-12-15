@@ -1,4 +1,6 @@
 #include "core.hpp"
+#include "solver.hpp"
+#include <boost/multiprecision/cpp_int.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -17,6 +19,22 @@ static std::vector<unsigned char> read_bytes(const fs::path& p) {
 }
 static void require(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}
 int main() {
+    using boost::multiprecision::cpp_int;
+    try {
+        cpp_int exact_power = 1;
+        for (unsigned i = 0; i < 40; ++i) exact_power *= 3;
+        const auto exact_result = powerfile::optimize_block(exact_power, 2);
+        require(exact_result.best_k == 1 && exact_result.optimal_proven &&
+                exact_result.prefix.size() == 1 && exact_result.residual == 0,
+                "solver must prove a discovered one-term power is globally optimal");
+
+        const auto near_power_result = powerfile::optimize_block(exact_power + 5, 2);
+        require(near_power_result.best_k <= 2 && !near_power_result.optimal_proven,
+                "solver should retain the exact two-term candidate without claiming global optimality");
+    } catch(const std::exception& e) {
+        std::cerr << "FAIL: solver tests: " << e.what() << "\\n";
+        return 1;
+    }
     const auto root=fs::temp_directory_path()/"powerfile-format-tests";
     fs::remove_all(root); fs::create_directories(root);
     try {
@@ -35,13 +53,15 @@ int main() {
         for(auto& b:random_data)b=static_cast<unsigned char>(rng());
         cases.push_back(std::move(random_data));
 
+        powerfile::Options fast_options;
+        fast_options.optimization_time_seconds = 0; // format fixtures use exact binary fallback
         unsigned index=0;
         for(const auto& data:cases) {
             const auto src=root/("src-"+std::to_string(index));
             const auto enc=root/("enc-"+std::to_string(index)+".pwf");
             const auto dst=root/("dst-"+std::to_string(index));
             write_bytes(src,data);
-            powerfile::encode_file(src,enc);
+            powerfile::encode_file(src,enc,fast_options);
             powerfile::decode_file(enc,dst);
             require(read_bytes(src)==read_bytes(dst),"round-trip byte mismatch");
             ++index;
