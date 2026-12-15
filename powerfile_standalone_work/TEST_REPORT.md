@@ -45,3 +45,25 @@ GCC emitted an array-bounds warning from Boost.Multiprecision's internal cpp_int
 - General solver proving minimum k for arbitrary 2^24-bit blocks.
 
 A passing round-trip test suite verifies only the listed cases. It is not a claim that the product is production-ready or that the term count is globally optimal.
+
+
+## 2026-12-15 — anytime solver integration (latest source validation pending)
+
+Source changes added after the original test report:
+- src/solver.hpp / src/solver.cpp: time-bounded multi-candidate beam search, exact power checks, incumbent retention, and a binary residual fallback.
+- src/core.cpp: the encoder invokes the solver independently for each block and reports k, elapsed search time, candidate evaluations and proof status.
+- src/gui_win32.cpp: editable seconds-per-block field, default 5.
+- src/main.cpp: CLI accepts an optional seconds-per-block argument.
+- tests/format_tests.cpp: direct tests for a discovered one-term power and a two-term near-power candidate; ordinary format fixtures set search time to zero to keep round-trip tests deterministic and fast.
+
+### Current solver guarantees and limitations
+- A discovered exact one-term representation is OPTIMAL_PROVEN, because no positive N can use fewer than one term.
+- Other results are BEST_FOUND; the current candidate sampler/beam is heuristic and does not prove general k=2 or k>=3 optimality.
+- Every chosen term and residual is exact; binary fallback ensures the block still has an exact representation if the time budget expires.
+- The budget is applied independently per block. Default is 5 seconds; zero is supported internally for tests/fallback, while the GUI requires a positive integer.
+- Longer budgets offer more search opportunity but do not guarantee a smaller k.
+
+### CI status
+- Previous Windows run 49527130775 compiled the GUI, CLI and test executable, but CTest failed with a segmentation fault.
+- A decoder fix now avoids passing an all-zero limb range to Boost import_bits; this is also a performance improvement for zero-heavy blocks.
+- The latest CI run must be checked after the full solver integration. No Windows pass or production-ready claim is made until that run completes.
