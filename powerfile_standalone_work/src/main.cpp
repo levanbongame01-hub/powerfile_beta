@@ -366,7 +366,7 @@ static void decode_file(const fs::path& input_path, const fs::path& output_path)
 int main(int argc, char** argv) {
     try {
         if (argc < 4) {
-            std::cerr << "Su dung:\n  powerfile encode <tep_nguon> <tep_dich> [--threads N] [--initial-window 5] [--max-search-seconds N]\n  powerfile decode <tep_ma_hoa> <tep_khoi_phuc>\n  max-search-seconds=0: khong gioi han thoi gian tim kiem; Ctrl+C de dung.\n";
+            std::cerr << "Su dung:\n  powerfile encode <tep_nguon> <tep_dich> [--threads N] [--initial-window N] [--search-window-seconds N] [--max-search-seconds N]\n  powerfile decode <tep_ma_hoa> <tep_khoi_phuc>\n  initial-window (mac dinh 5 giay): cua so danh gia ban dau, co the tuy chon.\n  search-window-seconds: ten thay the cho initial-window.\n  max-search-seconds=0: khong dat gioi han tong; Ctrl+C de dung.\n";
             return 2;
         }
         const std::string mode = argv[1];
@@ -378,7 +378,8 @@ int main(int argc, char** argv) {
             if (i + 1 >= argc) throw std::runtime_error("Thieu gia tri cho tham so " + key);
             const unsigned value = static_cast<unsigned>(std::stoul(argv[++i]));
             if (key == "--threads") threads = value;
-            else if (key == "--initial-window") search_cfg.initial_window_seconds = value;
+            else if (key == "--initial-window" || key == "--search-window-seconds")
+                search_cfg.initial_window_seconds = value;
             else if (key == "--max-search-seconds") search_cfg.max_search_seconds = value;
             else throw std::runtime_error("Tham so khong duoc ho tro: " + key);
         }
