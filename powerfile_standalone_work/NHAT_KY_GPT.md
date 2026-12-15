@@ -2288,3 +2288,77 @@ Sau khi ghi nhận yêu cầu GUI, đã đọc lại các tệp triển khai hi�
 - **CHƯA THỰC HIỆN:** Chưa sửa source, CMake, build script hoặc installer trong lượt kiểm tra này.
 - **CHƯA KIỂM THỬ:** Chưa build GUI, chưa build Windows, chưa test parser/writer mới, Save As hoặc progress bars.
 - **BƯỚC TIẾP THEO:** Refactor core và sửa format v1 an toàn, thêm test; sau đó triển khai Win32 GUI và đóng gói installer.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Triển khai lõi format v1, xác minh byte-for-byte và GUI Windows)
+
+## 38. Bắt đầu viết mã theo ưu tiên tuyệt đối: khôi phục đúng dữ liệu gốc
+
+Người dùng yêu cầu bắt đầu viết mã và nhấn mạnh ưu tiên số một là phân rã/hợp nhất phải khôi phục chính xác dữ liệu gốc. Phiên này đã chuyển từ kiểm kê sang triển khai một tranche đầu tiên.
+
+### 38.1. Các tệp mã nguồn đã triển khai
+
+- `powerfile_standalone_work/src/core.hpp`: API lõi, progress event, cancellation flag.
+- `powerfile_standalone_work/src/core.cpp`: format v1, Header, block I/O, Big Integer, encoder/decoder, temporary output, kiểm tra và công bố an toàn.
+- `powerfile_standalone_work/src/main.cpp`: CLI phục vụ automation/test.
+- `powerfile_standalone_work/src/gui_win32.cpp`: giao diện cửa sổ Windows native.
+- `powerfile_standalone_work/tests/format_tests.cpp`: kiểm thử round-trip và dữ liệu lỗi.
+- `powerfile_standalone_work/CMakeLists.txt`: core library, CLI, CTest và Windows GUI target.
+- `.github/workflows/powerfile-ci.yml`: CI Linux và Windows.
+- Đã cập nhật build script Windows, Inno Setup recipe, README_USER, RELEASE_STATUS và TEST_REPORT.
+
+### 38.2. ĐÃ THỰC HIỆN trong lõi xử lý
+
+1. Đã thay Header cũ PWRFILE1 bằng Header v1 đúng SPEC: 32 byte, magic PWFL, version/flags uint16, OriginalBitLength uint64, BlockCount uint64, hai padding word uint16 và Reserved uint32; Big-endian.
+2. Tính BlockCount bằng thương + số dư, tránh phép cộng có thể tràn.
+3. Chỉ nhận tệp byte-aligned ở phiên bản triển khai hiện tại; đọc/ghi streaming theo block 2 MiB, không nạp toàn bộ file vào RAM.
+4. Chuyển block sang Big Integer MSB-first; số hạng được xác minh bằng số học nguyên chính xác.
+5. Encoder dùng một số hạng trực tiếp cho N trong miền uint32; với block lớn hơn dùng binary decomposition chính xác. Binary decomposition bảo đảm tổng đúng nhưng **không chứng minh k tối thiểu**.
+6. Decoder kiểm tra magic/version/flags/reserved, độ dài Header, block count, padding, separator, record 8 byte, miền lũy thừa, tổng block và các bit padding cuối.
+7. Encode và decode ghi vào tệp tạm cùng thư mục đích; không tự động ghi đè tệp đích đang tồn tại.
+8. Encoder có bước kiểm tra độc lập: đóng archive tạm, giải mã lại archive đó, so sánh từng byte của tệp khôi phục với tệp nguồn; chỉ công bố archive sau khi so sánh giống tuyệt đối.
+9. Decoder chỉ công bố tệp gốc sau khi toàn bộ block hợp lệ và số byte đầu ra khớp Header.
+10. Bộ cộng riêng cho các số hạng 2^y dùng limb 64-bit có xử lý carry chính xác, tránh cộng Big Integer khổng lồ lặp đi lặp lại cho binary fallback.
+11. Có progress callback theo block và cancellation an toàn tại ranh giới block; encode read-back verification cũng nhận tín hiệu hủy.
+12. Có test bảo vệ tệp đích đã tồn tại, từ chối Header bị cắt và từ chối bit padding bị sửa.
+
+### 38.3. ĐÃ THỰC HIỆN trong GUI Windows
+
+- Thêm mã Win32 native GUI, không cần Qt runtime.
+- Có nút chọn tệp nguồn.
+- Có thao tác PHÂN RÃ/MÃ HÓA và HỢP NHẤT/KHÔI PHỤC.
+- Có hai progress bar riêng cho phân rã và hợp nhất.
+- Khi khôi phục, hộp thoại Open chọn archive rồi hộp thoại Save As bắt buộc chọn tên và thư mục tệp gốc. Hủy Save As thì không bắt đầu tác vụ.
+- Worker thread xử lý nền, UI nhận progress qua message queue; có nút yêu cầu dừng sau block hiện tại.
+- CMake tạo cả CLI và GUI target trên Windows.
+- Build script/installer recipe được đổi sang GUI-first, giữ CLI làm công cụ phụ.
+
+### 38.4. Kiểm thử đã chạy và kết quả
+
+- **ĐÃ KIỂM THỬ:** GitHub Actions Linux CI run 49521989083, commit được kiểm thử d8ee8a6d31e6da90d920ae25cf544cf89ba600e3.
+- Configure: PASS; Build: PASS; CTest: PASS (1/1 test target, 0.34 giây).
+- Bộ test có 8 fixture round-trip: tệp rỗng, byte 0, byte 1, tệp zero ngắn, chuỗi byte hỗn hợp, đúng block 2 MiB, tệp nhiều block 2 MiB + 37 byte và dữ liệu ngẫu nhiên xác định 131,071 byte.
+- Các kiểm tra bổ sung: Header rỗng đúng 32 byte và magic PWFL; bit padding bị sửa phải bị từ chối; tệp đích có sẵn không bị ghi đè; Header bị cắt phải bị từ chối và không công bố đầu ra.
+- Có một lần CI build thất bại tại commit 0113be1 do biến test `rejected` chưa được khai báo đúng vị trí; đã sửa test và lần CI sau tại d8ee8a6 PASS.
+- GCC/Boost từng phát ra warning array-bounds bên trong cpp_int shift; sau đó đã đổi kiểm tra padding sang phép lấy trailing-bit index exact. Thay đổi warning này đang chờ lượt CI mới xác nhận.
+
+### 38.5. Trạng thái Windows và phát hành
+
+- **CHƯA KIỂM THỬ:** Chưa có kết quả Windows/MSVC build của GUI ở thời điểm ghi mục này.
+- Windows CI run 49522296213: job Linux PASS; job Windows đang chạy bước cài Boost headers, chưa tới bước configure/build/test.
+- **CHƯA KIỂM THỬ:** Chưa chạy GUI thủ công, Save As, Unicode path, progress/cancel, tệp 10 GB hoặc Inno Setup.
+- **CHƯA PHÁT HÀNH:** Chưa có Setup.exe được build và xác nhận; chưa có binary Windows để phân phối.
+
+### 38.6. Giới hạn quan trọng cần nói rõ
+
+- Solver tổng quát chứng minh minimum k chưa được triển khai. Binary fallback bảo toàn dữ liệu chính xác nhưng có thể tạo rất nhiều record và không phải nén tối ưu.
+- Format v1 không có checksum/hash trong Header; Reserved phải giữ 0. Encoder tự giải mã và so sánh byte-for-byte trước khi công bố archive mới, nhưng nếu archive bị sửa độc lập về sau thành một archive khác vẫn hợp lệ thì v1 không thể xác thực nó với nguồn ban đầu nếu không có hash ngoài.
+- Đã bổ sung nguyên tắc dữ liệu chính xác ưu tiên tuyệt đối vào SPEC mục 13; không tự ý nhét checksum vào Reserved hoặc thay đổi Header v1.
+
+### 38.7. Đồng bộ và bước tiếp theo
+
+- SPEC commit bổ sung mục 13: b892f014933f5232833cf6f754ad540b946a8c33.
+- Các mã nguồn và tài liệu đã được commit trực tiếp trên main; commit cuối cùng tại thời điểm ghi cần được xác minh lại từ branch head.
+- **BƯỚC TIẾP THEO:** Chờ Windows CI; sửa mọi lỗi compile/test; kiểm thử malformed records/separators và các biên padding; sau đó chạy GUI trên Windows, hoàn thiện build/installer. Chưa tuyên bố sản phẩm hoàn tất hoặc phát hành.
