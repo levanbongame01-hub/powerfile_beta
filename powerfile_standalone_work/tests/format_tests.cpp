@@ -21,20 +21,26 @@ static void require(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg
 int main() {
     using boost::multiprecision::cpp_int;
     try {
+        std::cerr << "STAGE 0: test process entered" << std::endl;
         cpp_int exact_power = 1;
         for (unsigned i = 0; i < 40; ++i) exact_power *= 3;
+        std::cerr << "STAGE 1: before exact-power optimize_block" << std::endl;
         const auto exact_result = powerfile::optimize_block(exact_power, 2);
+        std::cerr << "STAGE 2: after exact-power optimize_block" << std::endl;
         require(exact_result.best_k == 1 && exact_result.optimal_proven &&
                 exact_result.prefix.size() == 1 && exact_result.residual == 0,
                 "solver must prove a discovered one-term power is globally optimal");
 
+        std::cerr << "STAGE 3: before near-power optimize_block" << std::endl;
         const auto near_power_result = powerfile::optimize_block(exact_power + 5, 2);
+        std::cerr << "STAGE 4: after near-power optimize_block" << std::endl;
         require(near_power_result.best_k <= 2 && !near_power_result.optimal_proven,
                 "solver should retain the exact two-term candidate without claiming global optimality");
     } catch(const std::exception& e) {
         std::cerr << "FAIL: solver tests: " << e.what() << "\n";
         return 1;
     }
+    std::cerr << "STAGE 5: solver unit checks passed" << std::endl;
     const auto root=fs::temp_directory_path()/"powerfile-format-tests";
     fs::remove_all(root); fs::create_directories(root);
     try {
@@ -56,7 +62,9 @@ int main() {
         powerfile::Options fast_options;
         fast_options.optimization_time_seconds = 0; // format fixtures use exact binary fallback
         unsigned index=0;
+        std::cerr << "STAGE 6: before format round-trip fixtures" << std::endl;
         for(const auto& data:cases) {
+            std::cerr << "STAGE 6 fixture " << index << std::endl;
             const auto src=root/("src-"+std::to_string(index));
             const auto enc=root/("enc-"+std::to_string(index)+".pwf");
             const auto dst=root/("dst-"+std::to_string(index));
@@ -69,6 +77,7 @@ int main() {
 
         // Integration: run the time-bounded solver through the real encoder,
         // then decode and compare the complete 2 MiB block byte-for-byte.
+        std::cerr << "STAGE 7: format fixtures passed; before solver integration" << std::endl;
         const auto solver_source=root/"solver-enabled-source.bin";
         const auto solver_archive=root/"solver-enabled.pwf";
         const auto solver_decoded=root/"solver-enabled-decoded.bin";
@@ -88,9 +97,13 @@ int main() {
             if (p.phase==powerfile::Phase::Encoding &&
                 p.message.find("Block 1: k=")==0) solver_result_reported=true;
         };
+        std::cerr << "STAGE 8: before solver-enabled encode_file" << std::endl;
         powerfile::encode_file(solver_source,solver_archive,solver_options);
+        std::cerr << "STAGE 9: after solver-enabled encode_file" << std::endl;
         require(solver_result_reported,"solver-enabled encode must report its block result");
+        std::cerr << "STAGE 10: before solver-enabled decode_file" << std::endl;
         powerfile::decode_file(solver_archive,solver_decoded);
+        std::cerr << "STAGE 11: after solver-enabled decode_file" << std::endl;
         require(read_bytes(solver_source)==read_bytes(solver_decoded),
                 "solver-enabled 2 MiB integration round-trip mismatch");
 
