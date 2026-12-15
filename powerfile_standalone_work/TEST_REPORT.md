@@ -17,3 +17,12 @@
 - Windows run `49538455799`: still installing Boost at the time of this update; Windows Configure/Build/CTest results are pending.
 - Do not claim Windows is fixed until the new CTest result and last emitted fixture marker are inspected.
 - Solver 5/10/30-second benchmarks, manual GUI tests, and installer/install-uninstall tests remain outstanding. No Beta release is claimed.
+
+
+## Windows empty-file diagnostic instrumentation — 2026-12-15
+
+- Run `49539026045`: Windows build succeeded; solver unit checks passed; fixture 0 source write passed, then SegFault occurred before the test's post-`encode_file` marker.
+- This localizes the failure to the `encode_file()` call tree, but does not identify the exact statement.
+- Added optional `Options::diagnostic` callback (disabled by default), internal checkpoints around encode/decode/temporary-output operations, and enabled it only for fixture 0.
+- Commits: `7ad4e20374f4c413b44ee0cc849637403bf709cc`, `01d7bdca27a08fd5b7dcd160d825c59f4d3151ec`, `d74edf268fce963903ca9eee3ea77507f04062e5`.
+- This is diagnostic instrumentation, not a confirmed fix. Windows CI after instrumentation is pending; do not claim Windows CTest passes.
