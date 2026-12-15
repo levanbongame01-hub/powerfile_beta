@@ -397,3 +397,32 @@
 
 - Ghi cùng trạng thái vào `TEST_REPORT.md`, `RELEASE_STATUS.md` và GitHub Issue #1.
 - Trạng thái phát hành vẫn là development build; chưa hoàn thành Beta.
+
+
+## 61. Xác nhận nguyên nhân gốc của chậm giải mã Big Integer — 15-12-2026
+
+### 61.1. Bằng chứng từ workflow #112
+
+- Workflow run: 49551238876; Windows và Linux Configure/Build/CTest đều PASS.
+- Windows CTest: 1/1 PASS trong 117.65 giây; Linux CTest: 1/1 PASS trong 0.53 giây.
+- Micro-timing trực tiếp trong `pow_limited()` xác nhận phép kiểm tra `result > limit / factor` tiêu tốn **58,742,485 µs (~58.74 giây)** cho một record trong decoder nội bộ và **58,409,337 µs (~58.41 giây)** trong decoder ngoài.
+- Phép kiểm tra `factor > limit / factor` chỉ khoảng 2.7 ms; I/O, chuyển đổi block và ghi output đều rất nhanh.
+- Linux thực hiện các phép chia tương ứng trong khoảng 1.8 ms.
+
+### 61.2. Kết luận
+
+- **ĐÃ XÁC ĐỊNH NGUYÊN NHÂN GỐC:** Phép chia Big Integer rất lớn `limit / factor` trong nhánh kiểm tra `result-bound` gây ra độ trễ cực lớn trên Windows. Đây không còn là giả thuyết.
+- Với số nguyên dương, điều kiện `result > limit / factor` tương đương chính xác với `result * factor > limit`; tương tự cho kiểm tra bình phương `factor * factor > limit`.
+- Hướng sửa: kiểm tra độ dài bit để loại sớm trường hợp chắc chắn vượt giới hạn; nếu chưa thể kết luận, thực hiện phép nhân Big Integer chính xác rồi so sánh. Không dùng floating point, không cắt cụt và không thay đổi format.
+
+### 61.3. Trạng thái trước khi sửa
+
+- **ĐÃ THỰC HIỆN:** Khoanh vùng và xác nhận nguyên nhân bằng timing trực tiếp trên Windows.
+- **CHƯA THỰC HIỆN:** Thay hai phép chia kiểm tra ngưỡng bằng helper nhân-so-sánh có cận bit chính xác.
+- **CHƯA KIỂM THỬ:** Hiệu năng và regression sau bản sửa.
+- Giữ nguyên tất cả fixture, validation và byte-for-byte round-trip; không giảm độ bao phủ để làm CI nhanh.
+
+### 61.4. Đồng bộ
+
+- Kết quả này phải được đồng bộ cùng nội dung tương ứng vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- PowerFile vẫn là development build; chưa hoàn thành Beta.
