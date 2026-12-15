@@ -348,3 +348,19 @@ Các quy tắc miền cơ số/số mũ, cặp chuẩn `(1,1)`, loại `0^0`, m�
 - Ghi nhận hệ quả `N <= 2^32-1` (với `N>0`) luôn có lời giải tối ưu một số hạng `N^1`.
 - Ghi nhận giới hạn hiện tại của MVP: các khối lớn hơn miền 32 bit vẫn dùng khai triển nhị phân chính xác, chưa tối thiểu hóa số hạng.
 - Mở rộng bộ giải mã để cộng lũy thừa tổng quát, xử lý `x^0` khi `x>0`, từ chối `0^0` và không chấp nhận số hạng bằng 0.
+
+
+## Quyết định định dạng đã được người dùng xác nhận — 15-12-2026
+
+Người dùng đã đồng ý toàn bộ quy ước định dạng được đề xuất trong phiên 15-12-2026. Các quyết định này thay thế những ghi chú "chưa xác nhận" tương ứng ở các phần trên:
+
+1. **Thứ tự bit:** MSB-first khi chuyển chuỗi bit của mỗi khối thành số nguyên.
+2. **Endianness:** Big-endian cho bản ghi 64 bit (gồm hai trường 32 bit: cơ số trước, số mũ sau).
+3. **Header:** Có header cố định 32 byte, chứa tối thiểu magic, phiên bản định dạng, tổng số bit gốc và số lượng khối. Bố trí offset, độ rộng từng trường, giá trị magic và cách mã hóa số nguyên trong header cần được đặc tả chi tiết trước khi triển khai bộ đọc/ghi ổn định; không tự suy đoán các giá trị này.
+4. **Padding:** Giữ nguyên yêu cầu dùng đơn vị 16 bit; ghép hai đơn vị 16 bit thành một giá trị đếm padding 32 bit để biểu diễn đầy đủ miền padding có thể có của một khối 2^24 bit. Không thay bằng một trường 24 bit đơn. Thứ tự hai đơn vị và vị trí lưu dãy padding trong file cần được đặc tả chi tiết trước khi triển khai.
+5. **Dấu phân cách:** Bản ghi 64 bit toàn 0 chỉ xuất hiện giữa hai khối; không ghi dấu phân cách sau khối cuối.
+6. **EOF:** EOF vật lý kết thúc khối cuối.
+7. **Khối N=0:** Đoạn khối không có bản ghi số hạng; nhận diện vị trí khối theo số lượng khối trong header và vị trí dấu phân cách, không nhầm đoạn rỗng với EOF.
+
+Các điểm trên đã được người dùng xác nhận về nguyên tắc. Các chi tiết bố trí byte/offset và cách tuần tự hóa metadata chưa được chốt ở mức đủ để viết parser tương thích; phải hoàn thiện chúng trong SPEC trước khi khóa định dạng và triển khai.
+
