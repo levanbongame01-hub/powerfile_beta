@@ -98,3 +98,14 @@
 - accept_record calls pow_limited for non-base-2 terms. Its bound checks currently divide the very large Big Integer limit by the small factor (limit/factor), making this a strong suspected hotspot; not yet proven until per-division timing is available.
 - Source commit 8897e336699173e15cf44cc84fbee4db64f502a1 adds diagnostic timing for each bound division and each power calculation. **Not yet tested.** No performance fix claimed.
 - Preserve exact power validation, archive checks and byte-for-byte round-trip. Development-only; not Beta-ready.
+
+
+## Follow-up: Big Integer suspected hotspot and CI status — 2026-12-15
+
+- Workflow #102 established that the ~100-second Windows delay occurs inside `accept_record(rec)`, not in `peek()` or `read()`.
+- `accept_record` invokes `pow_limited()`; its exact Big Integer bound divisions (`limit/factor`) are the leading suspected hotspot, not yet proven.
+- Source commit `8897e336699173e15cf44cc84fbee4db64f502a1` adds per-division and per-power timing diagnostics. The source was re-fetched and the instrumentation is present.
+- Workflow #103 (`49550726761`), triggered by that source commit, was cancelled by workflow concurrency. Workflow #109 (`49550949271`) was triggered by documentation commits and must not be treated as a test of the new source instrumentation.
+- **Not yet tested:** no Windows/Linux per-division timing logs have been collected. No performance fix is claimed.
+- Next: run CI against the instrumentation source and inspect per-division logs; only then decide whether to replace the large Big Integer division with a mathematically equivalent exact bound check. Preserve archive validation and byte-for-byte round-trip.
+- Development-only; not Beta-ready.
