@@ -100,3 +100,13 @@
 - **Root cause confirmed:** arbitrary-precision division in `result > limit/factor`, not I/O, solver search, or block reconstruction.
 - Planned fix: exact bit-width precheck plus bounded exact multiplication/comparison, with no floating point and no format changes.
 - **Fix not yet implemented or post-fix tested.** Keep release development-only / not Beta-ready; all existing fixtures and round-trip checks must remain enabled.
+
+
+## Performance bottleneck fix verified — 2026-12-15
+
+- Source commit `650c6a6c39f3724ab5fdb4efb6e25f98d28855a0` replaces Big Integer division bounds with exact bit-length precheck and exact multiplication/comparison.
+- Workflow #116 / run 49553156629: Windows and Linux Configure/Build/CTest PASS (1/1 each). Windows CTest **0.78 s**, Linux **0.43 s**.
+- Windows CTest improved from **117.65 s** in workflow #112 to **0.78 s** in #116 (~151x faster). The prior 58.4–58.7 s result-bound division is now ~0 µs at log resolution; record power about 11–12 µs.
+- Solver integration encode/internal decode/byte comparison/external decode completes about 18 ms on Windows; byte-for-byte verification passed.
+- **Fix implemented and CI-verified for the reproduced case.** Additional representative large-file benchmarks, malformed archive/boundary tests, manual GUI and clean Windows installer tests remain outstanding.
+- PowerFile is still development-only; do not mark Beta complete.
