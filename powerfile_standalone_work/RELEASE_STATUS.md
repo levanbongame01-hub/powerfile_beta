@@ -110,3 +110,21 @@
 - Solver integration encode/internal decode/byte comparison/external decode completes about 18 ms on Windows; byte-for-byte verification passed.
 - **Fix implemented and CI-verified for the reproduced case.** Additional representative large-file benchmarks, malformed archive/boundary tests, manual GUI and clean Windows installer tests remain outstanding.
 - PowerFile is still development-only; do not mark Beta complete.
+
+
+## Confirmed Big Integer decoder bottleneck, verified fix, and next priorities — 2026-12-15
+
+- Root cause: `pow_limited()` used the result-bound guard `result > limit/factor`; dividing the ~2 MiB (16,777,216-bit) block limit Big Integer was measured at ~58.74 s on Windows per decode pass. I/O, Solver and block reconstruction were not responsible for this regression fixture. Linux measured ~1.8 ms for the same division; lower-level cause of platform disparity is not isolated.
+- Fix commit: `650c6a6c39f3724ab5fdb4efb6e25f98d28855a0`. Replaced division guards with bit-length early rejection plus exact Big Integer multiply/compare. Exact integer semantics and archive format are preserved.
+- Workflow #116 (`49553156629`): Windows/Linux Configure, Build and CTest PASS. Windows CTest 117.65 s -> 0.78 s (~151x for this suite); Linux 0.43 s. Reproducer power calculation ~11 µs; integration byte-for-byte round-trip PASS.
+- Verified only for the reproduced case/current test suite; not a claim about every workload. PowerFile remains development-only, not Beta-complete.
+
+### Next work priorities
+
+1. Decoder malformed-archive and numeric-boundary regression tests.
+2. Representative large-file benchmarks across file sizes and data patterns on Windows/Linux.
+3. Profile and optimize only the next measured bottlenecks.
+4. Manual Windows GUI workflow tests.
+5. Installer and clean-Windows install/upgrade/uninstall tests.
+
+The general k-minimizing solver remains incomplete. Hardware-tier adaptation remains post-Beta. Do not claim Beta completion until all required gates are tested.
