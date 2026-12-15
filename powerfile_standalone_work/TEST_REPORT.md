@@ -68,3 +68,16 @@
 - **Finding:** bottleneck is in the Solver integration path for the 2 MiB block, not the random fixture. Exact internal cause remains unknown.
 - Next: instrument bytes-to-BigInt conversion, optimize_block actual elapsed time, residual serialization, internal verification decode, and decode subphases (record reading, power accumulation, block reconstruction, output write). Preserve all tests, format and byte-for-byte verification; do not optimize speculatively.
 - Windows/Linux CI is green, but solver 5/10/30-second representative benchmarks, manual GUI tests and installer/clean-machine install-uninstall remain outstanding. No Beta completion is claimed.
+
+
+
+## Deep phase diagnosis — workflow 49546416998 (run #95, 2026-12-15)
+
+- Windows Configure/Build (Core, CLI, Win32 GUI, tests): PASS; CTest PASS 1/1 in **218.50 s**. Linux Configure/Build/CTest: PASS; CTest 1/1 in **0.37 s**.
+- The 2 MiB integration source produces a 48-byte archive with exactly 2 records.
+- Windows bytes_to_integer took about 5 ms; optimize_block reported 0 ms (180 candidate evaluations), and record/residual serialization was effectively immediate.
+- The internal Decoder's record-reading section took about **108.93 s** to read/count 2 records. The external Decoder's same section took about **108.79 s**, again for 2 records.
+- Subsequent power2 limb import, block reconstruction and output write took only about 1–2 ms per stage. Linux record-reading sections took about 11–12 ms each; the full integration completed in about 31 ms.
+- **Finding:** the Windows slowdown is localized to the Decoder record-reading loop (final-block peek / get_u64 / EOF path), not Solver or Big Integer conversion in this fixture.
+- **Not yet isolated:** individual peek versus read cost, stream state/position, or runtime/filesystem cause. Add per-call micro-timing and call counts before changing implementation. Preserve archive validation, truncated-record detection and byte-for-byte round-trip.
+- Both platforms pass CI, but the performance defect is unresolved. Solver 5/10/30 s representative benchmarks, manual GUI tests, installer and clean-machine install/uninstall remain pending. Development-only; not Beta-ready.
