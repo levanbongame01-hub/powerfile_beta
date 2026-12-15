@@ -364,3 +364,108 @@ Người dùng đã đồng ý toàn bộ quy ước định dạng được đ�
 
 Các điểm trên đã được người dùng xác nhận về nguyên tắc. Các chi tiết bố trí byte/offset và cách tuần tự hóa metadata chưa được chốt ở mức đủ để viết parser tương thích; phải hoàn thiện chúng trong SPEC trước khi khóa định dạng và triển khai.
 
+
+
+## 11. Đặc tả byte layout chính thức — Header, Padding, block rỗng và EOF
+
+**Trạng thái:** Quyết định thiết kế do ChatGPT chốt theo ủy quyền rõ ràng của người dùng ngày 15-12-2026. Phần này là quy tắc chuẩn hiện hành và thay thế các mô tả còn mở hoặc mâu thuẫn ở các mục trước; các mục cũ được giữ lại để bảo toàn lịch sử.
+
+### 11.1. Quy ước byte chung
+
+- Header có đúng 32 byte.
+- Tất cả trường số nguyên trong Header và các bản ghi đều dùng Big-endian.
+- Offset trong bảng dưới đây tính từ 0, là offset byte.
+- Magic gồm đúng 4 byte ASCII PWFL.
+- Phiên bản định dạng hiện tại là số nguyên không dấu 16 bit có giá trị 1.
+- Flags hiện tại phải bằng 0. Bộ đọc phiên bản 1 từ chối flags khác 0.
+- Các byte dự phòng phải bằng 0; bộ đọc phiên bản 1 từ chối giá trị khác 0.
+
+### 11.2. Bố trí chính xác Header 32 byte
+
+| Offset | Độ dài | Kiểu | Nội dung |
+|---:|---:|---|---|
+| 0 | 4 | byte[4] | Magic ASCII PWFL |
+| 4 | 2 | uint16 | Version = 1 |
+| 6 | 2 | uint16 | Flags = 0 |
+| 8 | 8 | uint64 | Tổng số bit gốc OriginalBitLength |
+| 16 | 8 | uint64 | Số block BlockCount |
+| 24 | 2 | uint16 | PaddingWordHigh |
+| 26 | 2 | uint16 | PaddingWordLow |
+| 28 | 4 | uint32 | Reserved = 0 |
+
+Tổng độ dài: 4 + 2 + 2 + 8 + 8 + 2 + 2 + 4 = **32 byte**.
+
+### 11.3. Cách lưu hai đơn vị 16 bit của Padding
+
+Hai đơn vị 16 bit được lưu liền nhau trong Header, tại offset 24–27, đều theo Big-endian:
+
+- Byte 24–25: 16 bit cao.
+- Byte 26–27: 16 bit thấp.
+- Giá trị padding đầy đủ: PaddingBits = (PaddingWordHigh << 16) | PaddingWordLow.
+
+Padding chỉ mô tả số bit 0 được thêm vào cuối block cuối cùng để đưa block đó đủ 2^24 bit. Không có padding riêng cho các block đầy đủ ở giữa.
+
+Gọi B = 2^24 và r = OriginalBitLength mod B:
+- Nếu OriginalBitLength = 0, PaddingBits = 0.
+- Nếu r = 0, PaddingBits = 0.
+- Nếu r > 0, PaddingBits = B - r.
+
+Vì vậy PaddingBits nằm trong miền 0 đến 2^24 - 1, vừa đủ chứa bằng hai đơn vị 16 bit. Bộ giải mã phải tính lại giá trị mong đợi từ OriginalBitLength và từ chối Header nếu PaddingBits không khớp; không được tin riêng trường padding mà bỏ qua kiểm tra nhất quán.
+
+### 11.4. Xác định số block và xử lý tệp rỗng
+
+Đặt B = 2^24 bit, L = OriginalBitLength. Số block chính xác là:
+
+- q = L / B (phép chia nguyên)
+- r = L % B
+- BlockCount = q + (r != 0 ? 1 : 0)
+
+Cách tính bằng thương và số dư tránh phép cộng L + B - 1 có thể tràn uint64. Header phiên bản 1 hỗ trợ OriginalBitLength trong miền uint64; đầu vào vượt miền này phải bị từ chối, không được wrap/truncate.
+
+Trường hợp tệp rỗng:
+- OriginalBitLength = 0.
+- BlockCount = 0.
+- PaddingBits = 0.
+- Tệp mã hóa chỉ có Header 32 byte; không có payload, block record hoặc separator.
+- Nếu BlockCount = 0 mà còn bất kỳ byte payload nào, bộ giải mã báo định dạng không hợp lệ.
+
+Với tệp không rỗng, BlockCount phải lớn hơn 0 và đúng bằng công thức trên. Header có BlockCount hoặc PaddingBits không khớp công thức đều bị từ chối.
+
+### 11.5. Quy tắc đọc block, block N=0, separator và EOF
+
+Payload được đọc thành đúng BlockCount đoạn theo thứ tự:
+
+- Mỗi bản ghi số hạng có độ dài 8 byte (64 bit), Big-endian: 4 byte đầu là uint32 cơ số x, 4 byte sau là uint32 số mũ y.
+- Bản ghi 8 byte toàn 0 là separator dành riêng; không phải số hạng.
+- Giữa hai block liên tiếp có đúng một separator. Với BlockCount = n > 0, toàn payload phải có đúng n-1 separator.
+- Không ghi separator sau block cuối; EOF vật lý kết thúc block cuối.
+
+Thuật toán đọc xác định ranh giới:
+1. Nếu BlockCount = 0, yêu cầu EOF ngay sau Header.
+2. Với từng block từ 0 đến BlockCount-2: đọc các bản ghi 8 byte cho đến khi gặp separator 8 byte toàn 0. Separator đó kết thúc block hiện tại. Nếu gặp EOF trước separator hoặc chỉ đọc được một phần bản ghi 8 byte, báo tệp bị cắt/hỏng.
+3. Với block cuối: đọc các bản ghi 8 byte đến EOF. Nếu gặp separator toàn 0 ở block cuối, báo định dạng không hợp lệ vì separator cuối bị cấm.
+4. Sau khi đủ BlockCount block, phải kết thúc đúng tại EOF; không chấp nhận dữ liệu thừa.
+
+Block có N=0 được biểu diễn bằng đoạn có **0 bản ghi số hạng**:
+- Nếu là block không cuối, separator xuất hiện ngay tại vị trí bắt đầu đoạn và kết thúc block rỗng đó.
+- Nếu là block cuối, EOF xuất hiện ngay tại vị trí bắt đầu đoạn.
+- Nếu có nhiều block rỗng liên tiếp, mỗi block không cuối vẫn được đóng bằng một separator riêng; số block đã khai báo trong Header xác định chính xác số đoạn cần đọc.
+- Không suy luận EOF chỉ từ việc đoạn hiện tại không có bản ghi. Chỉ EOF vật lý mới kết thúc block cuối.
+
+Do số hạng hợp lệ không thể mã hóa thành 64 bit toàn 0 theo quy tắc cặp chuẩn, separator không xung đột với bản ghi số hạng hợp lệ.
+
+### 11.6. Kiểm tra hợp lệ bắt buộc của parser
+
+Parser phiên bản 1 phải kiểm tra tối thiểu:
+- Magic đúng PWFL, Version đúng 1.
+- Flags và Reserved bằng 0.
+- Header đủ 32 byte.
+- BlockCount khớp công thức từ OriginalBitLength.
+- PaddingBits khớp công thức từ OriginalBitLength.
+- Có đúng BlockCount-1 separator; không có separator sau block cuối.
+- Không có bản ghi 8 byte bị thiếu/truncated.
+- Không có payload nếu BlockCount = 0; không có byte thừa sau block cuối.
+- Mỗi block được giải mã thành số nguyên đúng miền 0 đến 2^(2^24)-1; tổng lũy thừa phải được xác minh chính xác.
+- Khi giải mã block cuối, chỉ loại đúng PaddingBits bit đã thêm; tổng số bit xuất ra phải bằng OriginalBitLength.
+
+Các lỗi trên phải làm quá trình giải mã dừng với thông báo định dạng không hợp lệ hoặc dữ liệu bị cắt; tuyệt đối không tự đoán ranh giới block, tự bỏ separator hoặc âm thầm sửa Header.
