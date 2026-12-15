@@ -613,3 +613,43 @@ Mỗi block phải báo cáo rõ một trong các trạng thái:
 - **CHƯA HOÀN THÀNH:** Solver tổng quát chứng minh (k_{\min}) cho mọi block.
 - **KHÔNG ĐƯỢC ĐÁNH ĐỒNG:** Binary fallback hiện tại bảo toàn dữ liệu chính xác nhưng không bảo đảm (k) tối thiểu.
 - Các thuật toán/kiến trúc liệt kê tại mục này là yêu cầu nghiên cứu và thiết kế; không được ghi thành ĐÃ THỰC HIỆN hoặc ĐÃ KIỂM THỬ khi chưa có mã nguồn, chứng minh và kết quả test tương ứng.
+
+
+## 15. Tối ưu hóa solver theo ngân sách thời gian (Anytime Optimization)
+
+**Trạng thái:** ĐỊNH HƯỚNG ĐÃ ĐƯỢC NGƯỜI DÙNG XÁC NHẬN ngày 15-12-2026. Đây là yêu cầu về hành vi tìm kiếm và giao diện; chưa có nghĩa solver đã được triển khai hoặc benchmark.
+
+### 15.1. Nguyên tắc thời gian
+
+- Chế độ tìm kiếm k có thời gian mặc định **5 giây cho mỗi block**.
+- Người dùng có thể tùy chỉnh ngân sách thời gian (ví dụ 5 giây, 10 giây, 30 giây hoặc giá trị khác). Phạm vi và đơn vị lựa chọn cụ thể sẽ được chốt trong thiết kế giao diện.
+- Không bắt buộc chờ đến khi chứng minh được k_min. Khi hết ngân sách, solver phải trả về nghiệm chính xác tốt nhất đã tìm được (nếu có), cùng trạng thái chứng minh tương ứng.
+- Nếu chứng minh được OPTIMAL_PROVEN trước khi hết thời gian, solver có thể dừng sớm.
+- Mặc định 5 giây là ngân sách tìm kiếm, không phải cam kết rằng mọi block đều tìm được nghiệm hoặc đạt chất lượng k cụ thể trong 5 giây.
+
+### 15.2. Tìm kiếm kiểu Anytime
+
+- Solver phải hướng tới mô hình anytime: tạo nghiệm hợp lệ ban đầu nhanh, sau đó tiếp tục cải thiện incumbent/BEST_K trong suốt thời gian còn lại.
+- Có thể phối hợp greedy, multi-candidate greedy/LAG, candidate ranking, local improvement, backtracking, Meet-in-the-Middle, Branch and Bound và các chiến lược hợp lệ khác.
+- Các chiến lược được điều phối theo hiệu quả thực nghiệm; không mặc định một thuật toán duy nhất luôn tốt nhất cho mọi block.
+- Khi người dùng tăng ngân sách thời gian, thiết kế nên cho phép tiếp tục từ incumbent và trạng thái tìm kiếm/checkpoint đã lưu thay vì bỏ kết quả trước và bắt đầu lại, nếu chi phí lưu/khôi phục trạng thái hợp lý.
+- Thời gian tăng thường tạo thêm cơ hội tìm được k nhỏ hơn hoặc hoàn tất chứng minh, nhưng không bảo đảm nghiệm sẽ cải thiện đơn điệu ở từng khoảng thời gian, không bảo đảm tỷ lệ cải thiện cố định và không bảo đảm đạt k_min.
+
+### 15.3. Dừng và báo cáo kết quả
+
+- Khi hết thời gian, dừng tìm kiếm có kiểm soát, bảo toàn incumbent đã xác minh; không làm gián đoạn thao tác ghi archive theo cách tạo đầu ra hỏng.
+- Báo cáo tối thiểu: ngân sách thời gian yêu cầu, thời gian thực tế, k tốt nhất tìm được, số byte payload tương ứng, số ứng viên/nhánh đã xét và trạng thái OPTIMAL_PROVEN/BEST_FOUND/INCOMPLETE.
+- Hết thời gian mà chưa chứng minh tối ưu thì phải báo BEST_FOUND (nếu có nghiệm hợp lệ) hoặc INCOMPLETE; tuyệt đối không đổi nhãn thành k_min.
+- Mọi nghiệm vẫn phải được xác minh bằng Big Integer chính xác. Giới hạn thời gian không được làm giảm tính chính xác hay khả năng khôi phục dữ liệu.
+
+### 15.4. Giao diện
+
+- Giao diện tìm kiếm k phải cho phép người dùng tùy chỉnh ngân sách thời gian.
+- Giá trị mặc định khi mở phần mềm là **5 giây**.
+- Giao diện phải hiển thị thời gian tìm kiếm và trạng thái/nghiệm tốt nhất hiện tại; không hiển thị phần trăm tiến độ giả nếu không đo được tiến độ tìm kiếm có ý nghĩa.
+
+### 15.5. Trạng thái triển khai
+
+- **ĐÃ XÁC NHẬN VỀ YÊU CẦU:** Tìm kiếm tối ưu theo thời gian; mặc định 5 giây; người dùng có thể tùy chỉnh.
+- **CHƯA THỰC HIỆN:** Chưa xây dựng bộ điều phối anytime, checkpoint/resume, bộ chọn thời gian trên GUI hoặc cơ chế dừng thời gian.
+- **CHƯA KIỂM THỬ:** Chưa benchmark chất lượng k theo các ngân sách 5/10/30 giây trên dữ liệu thực tế.
