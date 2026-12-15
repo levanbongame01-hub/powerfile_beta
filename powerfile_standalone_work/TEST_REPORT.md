@@ -81,3 +81,12 @@
 - **Finding:** the Windows slowdown is localized to the Decoder record-reading loop (final-block peek / get_u64 / EOF path), not Solver or Big Integer conversion in this fixture.
 - **Not yet isolated:** individual peek versus read cost, stream state/position, or runtime/filesystem cause. Add per-call micro-timing and call counts before changing implementation. Preserve archive validation, truncated-record detection and byte-for-byte round-trip.
 - Both platforms pass CI, but the performance defect is unresolved. Solver 5/10/30 s representative benchmarks, manual GUI tests, installer and clean-machine install/uninstall remain pending. Development-only; not Beta-ready.
+
+
+## Per-call Decoder I/O instrumentation — 2026-12-15
+
+- Source commit: `73bc778e0c0bed5776b92f6d079b163089ec32c2` adds diagnostic-only timing around each final-block `peek()` and `get_u64()/read()`, including call index, peek result, `rdstate()`, `gcount()`, and per-operation totals.
+- Expected integration-loop workload: 2 record reads and 3 EOF probes for the 48-byte archive (32-byte header + 2 records).
+- Instrumentation is enabled only when the optional diagnostic callback is supplied; no archive format, validation, fixture, or round-trip behavior was intentionally changed.
+- **Not yet tested:** Windows/Linux workflow results for this instrumentation are pending. The exact slow call remains unknown until those per-call logs are inspected. No performance fix is claimed.
+- Preserve separator validation, EOF/truncated-record detection, trailing-data checks and byte-for-byte round-trip. Development-only; not Beta-ready.
