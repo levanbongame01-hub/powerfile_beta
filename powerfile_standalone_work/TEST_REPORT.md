@@ -35,3 +35,13 @@
 - Existing empty-file round-trip fixture exercises this path and remains enabled. No verification step or test was removed.
 - **Status: FIX IMPLEMENTED, CI NOT YET VERIFIED.** Await Windows and Linux Configure/Build/CTest for the new commit. If Windows still fails, use the existing DIAG checkpoints to continue investigation.
 - Solver performance benchmarks, manual GUI testing, and installer/install-uninstall validation remain outstanding. No Beta release is claimed.
+ 
+## Verification — Windows stack fix confirmed (workflow 49541737641, 2026-12-15)
+
+- Windows Configure: PASS; Core, CLI, Win32 GUI and test executable Build: PASS.
+- Windows CTest: PASS — 1/1 test passed in 189.45 seconds.
+- Linux Configure/Build/CTest: PASS — 1/1 test passed in 0.24 seconds.
+- The empty-file round-trip fixture now completes; this verifies the heap-backed `files_equal()` buffers fix the previously reproducible Windows SegFault in CI.
+- Workflow: https://github.com/levanbongame01-hub/powerfile_beta/actions/runs/49541737641
+- **Performance observation:** Windows test duration (189.45 s) is unusually high compared with Linux (0.24 s). Current successful CTest output suppresses per-fixture STAGE/DIAG output, so the slow fixture/phase is not yet identified. Measure each fixture and encode/decode/round-trip phase before making a performance change.
+- Remaining: solver 5/10/30-second benchmarks, manual GUI validation, installer and clean-machine install/uninstall tests. No Beta release is claimed.
