@@ -47,3 +47,14 @@
 - Changes: test commit `30942b9d8ab410063e490fdbb9df9373673af8aa`; CI commit `b3d18caa8cb7128cc4e8c9e51b13a4e656c16d85`.
 - A high-record-count random fixture is a candidate to investigate, not yet a confirmed cause. No speculative Core changes and no test coverage reduction.
 - **Current status: measurement instrumentation committed; fresh CI pending.** Release remains development-only / not Beta-ready.
+
+
+## Release status — workflow 49543997883 (run #90, 2026-12-15)
+
+- **Windows: PASS** — Configure, Core/CLI/Win32 GUI/test Build and CTest; 1/1 test passed in **202.61 s**.
+- **Linux: PASS** — Configure, Build and CTest; 1/1 test passed in **0.36 s**.
+- Per-fixture Windows timings disprove the initial suspicion that the 131,071-byte random fixture is the main slowdown: it takes 212 ms total.
+- Solver integration on a 2 MiB source (2-second configured search budget) takes about 101.13 s for the full encode_file() call, including internal verification; subsequent decode_file() takes about 100.89 s. The exact internal cause is not yet isolated.
+- Next engineering task: add phase timing around Big Integer conversion, solver itself, residual writing, internal verification decode, and decode record/power/reconstruction/output stages. Do not remove fixtures or skip byte-for-byte verification.
+- CI is green, but the severe Windows/Linux runtime gap is unresolved. Solver 5/10/30-second benchmarks, manual GUI validation, installer and clean-machine install/uninstall are still outstanding.
+- Release remains **development-only / not Beta-ready**.
