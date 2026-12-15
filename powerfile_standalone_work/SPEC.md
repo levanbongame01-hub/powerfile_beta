@@ -527,3 +527,44 @@ Kích thước tệp lớn không làm tràn Header trong giới hạn uint64 n�
 - **ĐÃ XÁC NHẬN:** Người dùng phải chọn nơi lưu/tên tệp khi giải mã để khôi phục tệp gốc.
 - **ĐÃ XÁC NHẬN:** Có thanh tiến trình phân rã/mã hóa và thanh tiến trình hợp nhất/giải mã.
 - **CHƯA CHỐT:** Ngôn ngữ hiển thị, phong cách giao diện, bố cục chi tiết và bộ công nghệ GUI. Các chi tiết này sẽ được chọn trong thiết kế triển khai, ưu tiên ứng dụng Windows standalone, dễ dùng và không yêu cầu người dùng cài công cụ phát triển.
+
+
+## 13. Nguyên tắc ưu tiên tuyệt đối: bảo toàn và xác minh dữ liệu gốc
+
+**Trạng thái:** ĐÃ XÁC NHẬN bởi người dùng ngày 15-12-2026. Đây là tiêu chí chấp nhận cao nhất cho mọi giai đoạn triển khai.
+
+### 13.1. Phân rã/mã hóa
+
+- Mọi byte của tệp nguồn phải được giữ nguyên trong biểu diễn PowerFile; không được bỏ byte 0 đầu/cuối, đổi thứ tự byte, làm tròn, cắt ngắn hoặc tự ý thêm dữ liệu có ý nghĩa.
+- Chuyển đổi block sang Big Integer phải là phép ánh xạ một-một theo MSB-first đã chốt. Padding chỉ được thêm ở cuối block cuối và phải khớp Header.
+- Bản ghi được ghi ra phải tái tạo chính xác Big Integer của block khi cộng các lũy thừa bằng số học nguyên.
+- **Trước khi công bố tệp PowerFile**, encoder phải đọc lại tệp tạm, giải mã độc lập và so sánh byte-for-byte với tệp nguồn. Nếu khác dù chỉ một byte, không được công bố tệp kết quả.
+- Nếu nguồn thay đổi/bị cắt trong khi đang đọc, tác vụ phải thất bại và xóa tệp tạm; không công bố một archive được tạo từ luồng đầu vào không nhất quán.
+
+### 13.2. Hợp nhất/giải mã
+
+- Decoder phải kiểm tra Header, Version, Flags, Reserved, OriginalBitLength, BlockCount, Padding, ranh giới block, separator, bản ghi, miền giá trị và tổng Big Integer chính xác.
+- Phải xác minh các bit padding ở cuối block cuối đều bằng 0 trước khi bỏ chúng.
+- Chỉ ghi vào tệp tạm trong thư mục đích; không ghi trực tiếp lên tệp đích.
+- Chỉ công bố tệp khôi phục sau khi toàn bộ block đã giải mã hợp lệ và kích thước đầu ra đúng chính xác OriginalBitLength/8 đối với tệp byte-aligned.
+- Tệp đích đã tồn tại không được tự động ghi đè. Người dùng phải chọn tên khác; thao tác hủy Save As thì không bắt đầu giải mã.
+- Nếu bất kỳ kiểm tra nào thất bại, tác vụ phải báo lỗi và không để lại tệp đầu ra dở dang có thể bị hiểu nhầm là tệp hợp lệ.
+
+### 13.3. Độ chính xác khôi phục và tối ưu số hạng là hai tiêu chí độc lập
+
+- **Độ chính xác khôi phục:** bắt buộc tuyệt đối. Một nghiệm có nhiều số hạng nhưng tổng chính xác vẫn được ưu tiên hơn một nghiệm ngắn hơn nhưng sai.
+- **Tối ưu số hạng k:** mục tiêu thuật toán riêng. Chỉ gắn nhãn OPTIMAL_PROVEN khi có chứng minh; nếu chưa có thì ghi BEST_FOUND/INCOMPLETE.
+- Heuristic, logarit, SIMD, GPU, đa luồng và mọi tối ưu hiệu năng không được phép làm thay đổi kết quả số nguyên hoặc loại nhầm dữ liệu.
+
+### 13.4. Giới hạn xác thực archive của định dạng v1
+
+- Header v1 hiện không có trường checksum/hash; trường Reserved phải bằng 0 và không được tự ý dùng để nhét checksum.
+- Encoder có thể tự xác minh archive mới tạo bằng cách giải mã lại và so sánh với nguồn trước khi công bố.
+- Khi archive đã được lưu trữ rồi bị thay đổi độc lập, decoder v1 có thể phát hiện lỗi cấu trúc, lỗi số học, sai padding hoặc sai kích thước; nhưng không thể chứng minh archive đó vẫn là bản gốc nếu thay đổi tạo thành một archive khác vẫn hợp lệ.
+- Muốn phát hiện chắc chắn mọi thay đổi dữ liệu sau khi phát hành cần có checksum/hash được đặc tả chính thức trong một phiên bản định dạng tương thích mới hoặc một manifest/sidecar được quản lý cùng archive. Không được tự ý thay đổi Header v1 để thêm checksum.
+
+### 13.5. Trạng thái xác nhận
+
+- **ĐÃ XÁC NHẬN:** Ưu tiên số một là dữ liệu khôi phục chính xác từng byte.
+- **ĐÃ XÁC NHẬN:** Phân rã/hợp nhất không được làm mất hoặc thay đổi dữ liệu gốc.
+- **ĐÃ XÁC NHẬN:** Khi không thể xác minh, phải dừng và báo lỗi, không công bố đầu ra không hợp lệ.
