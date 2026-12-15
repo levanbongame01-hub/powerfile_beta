@@ -83,3 +83,15 @@ Windows job: IN_PROGRESS at the time of this report. The prior Windows CTest seg
 - MSVC emitted C4267 size_t-to-unsigned conversion warnings in solver.cpp; these should be reviewed.
 - Run 49529867245 was cancelled. New run 49531049838 is pending and had no jobs yet when checked.
 - Next: propagate Boost dependency/include directories to the test target, review narrowing conversions, rerun both CI jobs, then add solver-enabled encode/decode integration tests and 5/10/30-second block benchmarks.
+
+
+## 2026-12-15 — CMake dependency fix and solver-enabled integration test (CI pending)
+
+Source changes:
+- CMake now exports the Boost include directory as a PUBLIC include directory of powerfile_core. This is required because the public solver.hpp header includes Boost.Multiprecision and dependent targets must inherit that include path.
+- Added a 2 MiB encode/decode integration fixture whose integer value is 3^40 + 5. The encoder runs with the time-bounded solver enabled (2 seconds/block), reports the block result, and the decoded file is compared byte-for-byte with the source.
+- Replaced unsigned declarations receiving Boost msb() results with size_t at the three MSVC C4267 warning sites.
+
+Commits: d7cb5c08e680bd437c96082aaa0af1cf92829cb2 (CMake), 4906f073366c99da78e1c691fdfcc4465d735558 (integration test), fa67159452e17748bfb7c57041503e7ffd936484 (size type fix).
+
+CI run 49531817063 targets source commit fa67159452e17748bfb7c57041503e7ffd936484. Linux and Windows jobs were queued/pending when checked. Therefore the Boost include fix, warning cleanup and new integration test are **not yet verified** on CI. No pass is claimed. Solver 5/10/30-second performance, memory use, GUI manual testing and installer testing remain outstanding.
