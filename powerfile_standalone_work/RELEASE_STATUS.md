@@ -14,3 +14,11 @@
 - Linux CI for run `49538455799`: PASS.
 - Windows CI for run `49538455799`: pending during Boost installation at documentation time. Do not mark Windows green until CTest completes.
 - Development-only; not Beta-ready. Outstanding: Windows CTest pass, solver benchmarks, manual GUI validation, installer and clean-machine install/uninstall checks.
+
+
+## Windows empty-file diagnostic instrumentation — 2026-12-15
+
+- Latest inspected run `49539026045`: Windows build passed, solver checks passed, but empty-file fixture SegFaulted inside the `encode_file()` call tree before returning to the test.
+- Added opt-in diagnostic callback and checkpoints in encode/decode and empty-archive publication; enabled only for the empty-file test fixture.
+- Commits: `7ad4e20374f4c413b44ee0cc849637403bf709cc`, `01d7bdca27a08fd5b7dcd160d825c59f4d3151ec`, `d74edf268fce963903ca9eee3ea77507f04062e5`.
+- Not a fix yet. Awaiting the next Windows CTest log to identify the final completed checkpoint. Release remains development-only; Beta is not ready.
