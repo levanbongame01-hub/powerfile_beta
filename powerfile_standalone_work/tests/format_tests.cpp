@@ -11,7 +11,8 @@
 
 namespace fs=std::filesystem;
 static void write_bytes(const fs::path& p,const std::vector<unsigned char>& v) {
-    std::ofstream f(p,std::ios::binary); f.write(reinterpret_cast<const char*>(v.data()),static_cast<std::streamsize>(v.size()));
+    std::ofstream f(p,std::ios::binary);
+    if (!v.empty()) f.write(reinterpret_cast<const char*>(v.data()),static_cast<std::streamsize>(v.size()));
     if(!f) throw std::runtime_error("test write failed");
 }
 static std::vector<unsigned char> read_bytes(const fs::path& p) {
@@ -69,9 +70,13 @@ int main() {
             const auto enc=root/("enc-"+std::to_string(index)+".pwf");
             const auto dst=root/("dst-"+std::to_string(index));
             write_bytes(src,data);
+            std::cerr << "STAGE 6 fixture " << index << " source written" << std::endl;
             powerfile::encode_file(src,enc,fast_options);
+            std::cerr << "STAGE 6 fixture " << index << " encoded" << std::endl;
             powerfile::decode_file(enc,dst);
+            std::cerr << "STAGE 6 fixture " << index << " decoded" << std::endl;
             require(read_bytes(src)==read_bytes(dst),"round-trip byte mismatch");
+            std::cerr << "STAGE 6 fixture " << index << " compared" << std::endl;
             ++index;
         }
 
