@@ -58,3 +58,14 @@
 - Next engineering task: add phase timing around Big Integer conversion, solver itself, residual writing, internal verification decode, and decode record/power/reconstruction/output stages. Do not remove fixtures or skip byte-for-byte verification.
 - CI is green, but the severe Windows/Linux runtime gap is unresolved. Solver 5/10/30-second benchmarks, manual GUI validation, installer and clean-machine install/uninstall are still outstanding.
 - Release remains **development-only / not Beta-ready**.
+
+
+
+## Release status — deep Decoder timing, workflow #95 (2026-12-15)
+
+- **Windows PASS:** Configure, Core/CLI/Win32 GUI/tests Build and CTest; 1/1 passed in **218.50 s**.
+- **Linux PASS:** Configure, Build and CTest; 1/1 passed in **0.37 s**.
+- Deep timing localizes almost all Windows delay to Decoder record reading: approximately **108.93 s** internal and **108.79 s** external, each reading only 2 records from a 48-byte archive. Solver reported 0 ms; Big Integer conversion about 5 ms; later limb import/reconstruction/output stages about 1–2 ms.
+- The slow region is the final-block record loop around peek() and get_u64()/read(); the individual slow call and runtime/filesystem cause are not yet identified.
+- Next: micro-time each peek/read, count calls, capture stream state/position, then select a measured fix. Keep all format checks and byte-for-byte verification.
+- **Release remains development-only / not Beta-ready.** Outstanding: resolve Windows Decoder I/O performance, benchmark solver 5/10/30 seconds on representative data, manual GUI validation, installer and clean-machine install/uninstall.
