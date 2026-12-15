@@ -38,3 +38,12 @@
 - The heap-backed comparison buffers in `files_equal()` resolve the previously observed Windows SegFault in this CI run; the empty-file round-trip test remains active.
 - **Performance follow-up required:** Windows CTest is much slower than Linux. The cause is not yet known because successful CTest suppresses the test's stage output. Measure fixture/phase timings before optimization.
 - Release remains **development-only / not Beta-ready**. Outstanding: solver 5/10/30-second benchmarks, manual GUI testing, installer and clean Windows install/uninstall validation.
+
+ 
+## Performance investigation — per-fixture timing added (2026-12-15)
+
+- Baseline remains workflow 82: Windows CTest 189.45 s, Linux 0.24 s; both PASS.
+- Added timing output for each fixture's encode, decode, byte comparison and total duration; CI now runs verbose CTest to preserve successful test output.
+- Changes: test commit `30942b9d8ab410063e490fdbb9df9373673af8aa`; CI commit `b3d18caa8cb7128cc4e8c9e51b13a4e656c16d85`.
+- A high-record-count random fixture is a candidate to investigate, not yet a confirmed cause. No speculative Core changes and no test coverage reduction.
+- **Current status: measurement instrumentation committed; fresh CI pending.** Release remains development-only / not Beta-ready.
