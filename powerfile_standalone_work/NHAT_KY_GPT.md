@@ -460,3 +460,46 @@
 
 - Kết quả workflow #116 được ghi vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
 - Xác minh độc lập ba tệp và comment Issue sau cập nhật.
+
+
+## 63. Ghi nhận nguyên nhân gốc, cách khắc phục và thứ tự ưu tiên hoàn thiện tiếp theo — 15-12-2026
+
+### 63.1. Nguyên nhân gốc đã được chứng minh
+
+- Trong bộ giải mã, `accept_record(rec)` xác minh từng bản ghi lũy thừa bằng `pow_limited(base, exponent, max_block)`.
+- `max_block = 2^(2^24)-1`, là Big Integer có 16,777,216 bit (xấp xỉ 2 MiB dữ liệu biểu diễn).
+- Mã cũ kiểm tra tích vượt giới hạn bằng phép chia Big Integer, đặc biệt biểu thức `result > limit / factor`.
+- Micro-timing trên Windows workflow #112 đo trực tiếp phép chia result-bound này: **58,742,485 µs (~58.74 giây)** ở lượt decode nội bộ và **58,409,337 µs (~58.41 giây)** ở lượt decode ngoài. Phép chia square-bound chỉ khoảng 2.7 ms; I/O và dựng lại block không phải nút thắt.
+- Cùng phép chia trên Linux mất khoảng 1.8 ms trong fixture tương ứng. Chênh lệch cho thấy đường thực thi Big Integer division trong môi trường Windows ở trường hợp này đặc biệt đắt; chưa có bằng chứng tách riêng để quy toàn bộ khác biệt cho CPU, compiler hay Boost.
+- Kết luận: nguyên nhân trực tiếp đã được xác nhận là phép chia Big Integer khổng lồ dùng trong kiểm tra giới hạn của `pow_limited()`, không phải thao tác đọc file, Solver hay chuyển đổi block.
+
+### 63.2. Cách khắc phục đã triển khai
+
+- Source commit: `650c6a6c39f3724ab5fdb4efb6e25f98d28855a0`, file `src/core.cpp`.
+- Thay kiểm tra chia `result > limit/factor` và `factor > limit/factor` bằng helper `product_exceeds_limit(a,b,limit)`.
+- Helper kiểm tra độ dài bit trước: nếu tổng chỉ số bit cao nhất chứng minh tích chắc chắn vượt giới hạn thì trả về ngay. Nếu chưa thể kết luận, helper thực hiện phép nhân Big Integer chính xác rồi so sánh với limit.
+- Với các toán hạng dương, kiểm tra `a*b > limit` tương đương chính xác với `a > limit/b`; nhánh bit-length chỉ loại sớm trường hợp chắc chắn vượt ngưỡng. Không dùng floating point, không cắt cụt, không đổi archive format, không bỏ validation.
+- Workflow #116 (`49553156629`) trên commit trên: Windows và Linux Configure/Build/CTest đều PASS. Windows CTest giảm từ 117.65 giây xuống 0.78 giây (~151 lần nhanh hơn trên bộ test đó); Linux CTest 0.43 giây.
+- Record tái hiện lỗi `base=3486784401, exponent=2`: tổng tính lũy thừa khoảng 11 µs trên Windows sau sửa, so với riêng phép chia result-bound khoảng 58.74 giây trước sửa. Integration encode/decode/byte-compare khoảng 18 ms và round-trip byte-for-byte PASS.
+- **Giới hạn kết luận:** bản sửa đã được CI xác nhận trên fixture tái hiện và bộ test hiện có; chưa phải benchmark toàn diện cho mọi file, record và phần cứng.
+
+### 63.3. Thứ tự ưu tiên hoàn thiện tiếp theo
+
+Các mục dưới đây là lộ trình thực hiện tuần tự; chỉ chuyển mục sang ĐÃ KIỂM THỬ khi có bằng chứng chạy thực tế và CI phù hợp.
+
+1. **ƯU TIÊN 1 — Kiểm thử tính đúng đắn và độ bền của Decoder:** bổ sung/hoàn thiện test archive hỏng, record 64-bit bị cắt cụt, separator sai/vị trí sai, dữ liệu thừa, base/exponent ở biên miền 32-bit, lũy thừa đúng sát giới hạn block và vượt giới hạn một đơn vị. Xác minh chương trình từ chối dữ liệu lỗi an toàn và vẫn round-trip chính xác với archive hợp lệ.
+2. **ƯU TIÊN 2 — Benchmark file lớn và dữ liệu đại diện:** đo nhiều kích thước file (nhỏ hơn block, đúng 2 MiB, nhiều block và file lớn), nhiều mẫu dữ liệu (0, bit dày, bit thưa, ngẫu nhiên, dữ liệu nén được/khó nén). Ghi thời gian encode/decode, throughput, archive size, k từng block, CPU/RAM và so sánh Windows/Linux. Không dùng riêng fixture 48 byte làm đại diện cho file lớn.
+3. **ƯU TIÊN 3 — Tìm và xử lý nút thắt hiệu năng tiếp theo:** dùng profiling/timing theo từng pha; chỉ sửa nơi có số đo. Giữ nguyên tính toán Big Integer chính xác, kiểm tra archive và round-trip; chạy lại benchmark trước/sau để chứng minh lợi ích.
+4. **ƯU TIÊN 4 — Kiểm thử GUI trên Windows:** thao tác chọn file, encode/decode, thời gian tối ưu mỗi block, tiến trình, hủy tác vụ, thông báo lỗi, file đích và các tình huống người dùng thực tế.
+5. **ƯU TIÊN 5 — Đóng gói và kiểm thử cài đặt:** tạo installer/release candidate, thử cài mới, chạy trên máy Windows sạch, nâng cấp, gỡ cài đặt và kiểm tra các phụ thuộc/runtime.
+
+- Thuật toán tìm kiếm k tốt hơn tiếp tục là hạng mục lõi quan trọng theo SPEC; không được coi bộ giải hiện tại là tối ưu toàn cục. Ngân sách thời gian tìm kiếm phải được tôn trọng và kết quả phải được gắn nhãn đúng.
+- Tối ưu cấp phần cứng thích ứng vẫn là công việc sau Beta theo quyết định đã ghi trước đó; không chen vào trước các mục kiểm chứng độ đúng và độ ổn định của Beta.
+- Không tuyên bố Beta hoàn thành cho đến khi các tiêu chí phát hành bắt buộc được kiểm thử và xác nhận.
+
+### 63.4. Trạng thái và đồng bộ
+
+- **ĐÃ XÁC ĐỊNH:** nguyên nhân gốc là phép chia Big Integer result-bound trong `pow_limited()`.
+- **ĐÃ SỬA / ĐÃ KIỂM THỬ:** helper bit-length + exact multiplication/comparison; CI Windows/Linux PASS ở workflow #116.
+- **CHƯA HOÀN THÀNH:** benchmark file lớn, kiểm thử archive hỏng/biên số học, profiling các workload đại diện, GUI thủ công và installer.
+- Mục 63 được đồng bộ cùng nội dung tương ứng vào `TEST_REPORT.md`, `RELEASE_STATUS.md` và GitHub Issue #1. Sau cập nhật phải xác minh riêng từng nơi.
