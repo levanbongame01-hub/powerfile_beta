@@ -30,3 +30,11 @@
 - Commit `a3382e2945ede391e8a19b4c11c65d8964c52531` moves those unchanged-size comparison buffers to heap-backed vectors. Exact byte comparison and round-trip verification remain enabled.
 - **Current status: FIX IMPLEMENTED; NOT YET CI-VERIFIED.** Keep release state as development-only until Windows and Linux CTest pass and the remaining Beta gates are complete.
 - If the next Windows run still fails, continue diagnosis using the existing internal DIAG checkpoints; do not disable tests.
+ 
+## Windows CTest stack fix verified — workflow 49541737641 (2026-12-15)
+
+- **Windows: PASS** — Configure, Core/CLI/GUI/test Build, and CTest all succeeded. CTest: 1/1 passed, 189.45 seconds.
+- **Linux: PASS** — Configure, Build and CTest all succeeded. CTest: 1/1 passed, 0.24 seconds.
+- The heap-backed comparison buffers in `files_equal()` resolve the previously observed Windows SegFault in this CI run; the empty-file round-trip test remains active.
+- **Performance follow-up required:** Windows CTest is much slower than Linux. The cause is not yet known because successful CTest suppresses the test's stage output. Measure fixture/phase timings before optimization.
+- Release remains **development-only / not Beta-ready**. Outstanding: solver 5/10/30-second benchmarks, manual GUI testing, installer and clean Windows install/uninstall validation.
