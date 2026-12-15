@@ -1,4 +1,5 @@
 #include "core.hpp"
+#include "solver.hpp"
 
 #include <algorithm>
 #include <array>
@@ -44,7 +45,7 @@ void check_cancel(const Options& o) {
     if (o.cancel && o.cancel->load(std::memory_order_relaxed))
         throw std::runtime_error("Tác vụ đã được người dùng hủy.");
 }
-void report(const Options& o, Phase p, uint64_t done, uint64_t total, const char* msg) {
+void report(const Options& o, Phase p, uint64_t done, uint64_t total, const std::string& msg) {
     if (o.progress) o.progress(Progress{p, done, total, msg});
 }
 void put_u16(std::ostream& out, uint16_t v) {
@@ -143,29 +144,58 @@ void write_record(std::ostream& out, uint32_t base, uint32_t exponent) {
     put_u64(out,(uint64_t(base)<<32)|exponent);
     if (!out) throw std::runtime_error("Lỗi ghi bản ghi PowerFile.");
 }
-void encode_block(std::ostream& out, const std::vector<uint8_t>& bytes) {
-    const cpp_int n=bytes_to_integer(bytes);
-    if (n==0) return; // Empty block segment
-    if (n<=kMaxU32) {
-        write_record(out,n.convert_to<uint32_t>(),1);
-        return;
-    }
-    // Exact binary decomposition: always reconstructs the block exactly.
-    // It is a correctness fallback, NOT a proof of minimum k.
-    // Scan the already padded big-endian byte block directly. This is
-    // equivalent to the binary expansion, but avoids repeated large-integer
-    // subtraction (which is prohibitively expensive for dense random blocks).
-    for (size_t byte_index=0; byte_index<bytes.size(); ++byte_index) {
-        const uint8_t byte=bytes[byte_index];
-        if (byte==0) continue;
-        for (int bit_in_byte=7; bit_in_byte>=0; --bit_in_byte) {
-            if ((byte & static_cast<uint8_t>(1u<<bit_in_byte))==0) continue;
-            const uint64_t bit_index=(static_cast<uint64_t>(bytes.size()-1-byte_index)*8u)
-                                     + static_cast<unsigned>(bit_in_byte);
-            if (bit_index==0) write_record(out,1,1);
-            else write_record(out,2,static_cast<uint32_t>(bit_index));
+struct BlockSearchSummary {
+    uint64_t k{};
+    uint64_t candidate_evaluations{};
+    uint64_t elapsed_ms{};
+    bool optimal_proven{};
+};
+
+void write_binary_residual(std::ostream& out, const cpp_int& residual) {
+    if (residual == 0) return;
+    std::vector<uint8_t> bytes;
+    boost::multiprecision::export_bits(residual, std::back_inserter(bytes), 8, true);
+    for (size_t byte_index = 0; byte_index < bytes.size(); ++byte_index) {
+        const uint8_t byte = bytes[byte_index];
+        if (byte == 0) continue;
+        for (int bit_in_byte = 7; bit_in_byte >= 0; --bit_in_byte) {
+            if ((byte & static_cast<uint8_t>(1u << bit_in_byte)) == 0) continue;
+            const uint64_t bit_index =
+                static_cast<uint64_t>(bytes.size() - 1 - byte_index) * 8u +
+                static_cast<unsigned>(bit_in_byte);
+            if (bit_index == 0) write_record(out, 1, 1);
+            else write_record(out, 2, static_cast<uint32_t>(bit_index));
         }
     }
+}
+
+BlockSearchSummary encode_block(std::ostream& out,
+                                const std::vector<uint8_t>& bytes,
+                                const Options& options) {
+    const cpp_int n = bytes_to_integer(bytes);
+    if (n == 0) return BlockSearchSummary{0, 0, 0, true};
+    if (n <= kMaxU32) {
+        write_record(out, n.convert_to<uint32_t>(), 1);
+        return BlockSearchSummary{1, 0, 0, true};
+    }
+
+    // Anytime LAG/beam search keeps an exact incumbent. If the time budget
+    // expires, the remaining value is represented exactly in binary.
+    const SolverResult solution =
+        optimize_block(n, options.optimization_time_seconds, options.cancel);
+    for (const PowerTerm& term : solution.prefix)
+        write_record(out, term.base, term.exponent);
+
+    if (solution.residual > kMaxU32) {
+        write_binary_residual(out, solution.residual);
+    } else if (solution.residual != 0) {
+        write_record(out, solution.residual.convert_to<uint32_t>(), 1);
+    }
+
+    return BlockSearchSummary{solution.best_k,
+                              solution.candidate_evaluations,
+                              solution.elapsed_ms,
+                              solution.optimal_proven};
 }
 void add_power_of_two(std::vector<uint64_t>& limbs,uint32_t exponent) {
     if (exponent==0 || exponent>=kBlockBits)
@@ -313,12 +343,18 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
         in.read(reinterpret_cast<char*>(block.data()),static_cast<std::streamsize>(valid_bytes));
         if (static_cast<size_t>(in.gcount())!=valid_bytes)
             throw std::runtime_error("Tệp nguồn thay đổi hoặc bị cắt trong khi đọc.");
-        report(options,Phase::Encoding,completed,blocks,"Đang phân rã block");
-        encode_block(out,block);
-        if (completed+1<blocks) put_u64(out,0);
+        report(options, Phase::Encoding, completed, blocks,
+               "Đang tìm k (ngân sách " + std::to_string(options.optimization_time_seconds) + " giây/block)");
+        const BlockSearchSummary search = encode_block(out, block, options);
+        if (completed + 1 < blocks) put_u64(out, 0);
         if (!out) throw std::runtime_error("Lỗi ghi dữ liệu mã hóa.");
         ++completed;
-        report(options,Phase::Encoding,completed,blocks,"Đã ghi xong block");
+        const std::string proof = search.optimal_proven ? "OPTIMAL_PROVEN" : "BEST_FOUND";
+        const std::string message = "Block " + std::to_string(completed) +
+            ": k=" + std::to_string(search.k) + " — " + proof +
+            " — " + std::to_string(search.elapsed_ms) + " ms — " +
+            std::to_string(search.candidate_evaluations) + " ứng viên";
+        report(options, Phase::Encoding, completed, blocks, message);
     }
     if (in.peek()!=std::char_traits<char>::eof())
         throw std::runtime_error("Tệp nguồn dài hơn kích thước đã đo; hủy kết quả để tránh mất dữ liệu.");
