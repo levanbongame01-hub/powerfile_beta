@@ -74,3 +74,12 @@ Source changes added after the original test report:
 Tested source commit: c2837589f232f6daa2d94440341a58f357f66a10.
 Linux job: PASS — CMake configure, build, and CTest all succeeded. CTest passed 1/1 test target; the test executable completed in 0.21 seconds (0.25 seconds total test time). This includes the new direct solver tests and the existing exact round-trip/format validation fixtures.
 Windows job: IN_PROGRESS at the time of this report. The prior Windows CTest segmentation fault fix is included in this source commit, but Windows build/test has not yet been confirmed. No Windows pass is claimed.
+
+
+## CI verification update — Windows failure diagnosis (run 49530327881)
+
+- Linux job: PASS — configure, build, CTest.
+- Windows job: FAIL. CMake configure passed; core, CLI and Win32 GUI compiled successfully, including creation of PowerFile.exe. The test target failed to compile because tests/format_tests.cpp includes solver.hpp, but the powerfile_format_tests target does not inherit Boost include paths. MSVC error C1083: cannot open boost/multiprecision/cpp_int.hpp. Windows CTest was skipped.
+- MSVC emitted C4267 size_t-to-unsigned conversion warnings in solver.cpp; these should be reviewed.
+- Run 49529867245 was cancelled. New run 49531049838 is pending and had no jobs yet when checked.
+- Next: propagate Boost dependency/include directories to the test target, review narrowing conversions, rerun both CI jobs, then add solver-enabled encode/decode integration tests and 5/10/30-second block benchmarks.
