@@ -463,10 +463,43 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
             }
         } else {
             // Final block ends at physical EOF; a zero record is forbidden here.
-            while (in.peek()!=std::char_traits<char>::eof()) {
-                const uint64_t rec=get_u64(in);
+            uint64_t io_iteration = 0;
+            uint64_t peek_total_us = 0;
+            uint64_t read_total_us = 0;
+            while (true) {
+                const auto peek_started = std::chrono::steady_clock::now();
+                const int next = in.peek();
+                const auto peek_elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - peek_started).count();
+                peek_total_us += static_cast<uint64_t>(peek_elapsed);
+                if (options.diagnostic) {
+                    diagnose(options, "decode io peek#" + std::to_string(io_iteration) +
+                        " us=" + std::to_string(peek_elapsed) +
+                        " value=" + std::to_string(next) +
+                        " rdstate=" + std::to_string(static_cast<int>(in.rdstate())) +
+                        " gcount=" + std::to_string(in.gcount()));
+                }
+                if (next == std::char_traits<char>::eof()) break;
+
+                const auto read_started = std::chrono::steady_clock::now();
+                const uint64_t rec = get_u64(in);
+                const auto read_elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - read_started).count();
+                read_total_us += static_cast<uint64_t>(read_elapsed);
+                if (options.diagnostic) {
+                    diagnose(options, "decode io read#" + std::to_string(io_iteration) +
+                        " us=" + std::to_string(read_elapsed) +
+                        " rdstate=" + std::to_string(static_cast<int>(in.rdstate())) +
+                        " gcount=" + std::to_string(in.gcount()));
+                }
+                ++io_iteration;
                 if (rec==0) throw std::runtime_error("Separator sau block cuối không hợp lệ.");
                 accept_record(rec);
+            }
+            if (options.diagnostic) {
+                diagnose(options, "decode io summary iterations=" + std::to_string(io_iteration) +
+                    " peek_total_us=" + std::to_string(peek_total_us) +
+                    " read_total_us=" + std::to_string(read_total_us));
             }
             if (in.bad()) throw std::runtime_error("Lỗi đọc tệp PowerFile.");
         }
