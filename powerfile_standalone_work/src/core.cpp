@@ -48,6 +48,9 @@ void check_cancel(const Options& o) {
 void report(const Options& o, Phase p, uint64_t done, uint64_t total, const std::string& msg) {
     if (o.progress) o.progress(Progress{p, done, total, msg});
 }
+void diagnose(const Options& o, const char* message) {
+    if (o.diagnostic) o.diagnostic(message);
+}
 void put_u16(std::ostream& out, uint16_t v) {
     out.put(static_cast<char>((v >> 8) & 0xff));
     out.put(static_cast<char>(v & 0xff));
@@ -319,8 +322,11 @@ const char* phase_name(Phase p) noexcept {
     return "Không rõ";
 }
 void encode_file(const fs::path& source,const fs::path& destination,const Options& options) {
+    diagnose(options, "encode: entered");
     ensure_distinct_paths(source,destination);
+    diagnose(options, "encode: paths validated");
     const auto raw_size=fs::file_size(source);
+    diagnose(options, "encode: source size read");
     if (raw_size>std::numeric_limits<uint64_t>::max()/8)
         throw std::runtime_error("Kích thước tệp vượt giới hạn Header uint64.");
     const uint64_t file_bytes=static_cast<uint64_t>(raw_size);
@@ -329,10 +335,14 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
     const uint32_t padding=padding_for(bits);
     std::ifstream in(source,std::ios::binary);
     if (!in) throw std::runtime_error("Không mở được tệp nguồn.");
+    diagnose(options, "encode: source stream opened");
     TempOutput temp(destination);
+    diagnose(options, "encode: temporary output created");
     auto& out=temp.stream();
     write_header(out,bits,blocks,padding);
+    diagnose(options, "encode: header written");
     std::vector<uint8_t> block(kBlockBytes,0);
+    diagnose(options, "encode: block buffer allocated");
     uint64_t completed=0;
     while (completed<blocks) {
         check_cancel(options);
@@ -358,38 +368,55 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
     }
     if (in.peek()!=std::char_traits<char>::eof())
         throw std::runtime_error("Tệp nguồn dài hơn kích thước đã đo; hủy kết quả để tránh mất dữ liệu.");
+    diagnose(options, "encode: source EOF checked");
     check_cancel(options);
+    diagnose(options, "encode: cancellation checked");
     report(options,Phase::Verifying,completed,blocks,"Đang kiểm tra giải mã ngược từng byte");
     // Independent read-back: decode the just-written temporary archive, then
     // compare every byte with the original before publishing the archive.
+    diagnose(options, "encode: before sealing archive");
     temp.seal();
+    diagnose(options, "encode: archive sealed");
     fs::path verify_path=temp.path();
     verify_path += ".roundtrip-check";
     try {
         Options verify_options;
         verify_options.cancel=options.cancel;
+        diagnose(options, "encode: before internal decode");
         decode_file(temp.path(),verify_path,verify_options);
+        diagnose(options, "encode: internal decode returned");
         const bool identical=files_equal(source,verify_path,options);
+        diagnose(options, "encode: source comparison returned");
         std::error_code cleanup_ec; fs::remove(verify_path,cleanup_ec);
         if (!identical) throw std::runtime_error("Đối chiếu round-trip thất bại: dữ liệu khôi phục khác tệp nguồn.");
     } catch (...) {
         std::error_code cleanup_ec; fs::remove(verify_path,cleanup_ec);
         throw;
     }
+    diagnose(options, "encode: before publishing archive");
     temp.publish();
+    diagnose(options, "encode: archive published");
     report(options,Phase::Completed,completed,blocks,"Đã xác minh byte-for-byte và công bố tệp PowerFile");
 }
 void decode_file(const fs::path& source,const fs::path& destination,const Options& options) {
+    diagnose(options, "decode: entered");
     ensure_distinct_paths(source,destination);
+    diagnose(options, "decode: paths validated");
     std::ifstream in(source,std::ios::binary);
     if (!in) throw std::runtime_error("Không mở được tệp PowerFile.");
+    diagnose(options, "decode: archive stream opened");
     const Header h=read_header(in);
+    diagnose(options, "decode: header parsed");
     TempOutput temp(destination);
+    diagnose(options, "decode: temporary output created");
     auto& out=temp.stream();
     if (h.blocks==0) {
+        diagnose(options, "decode: empty archive branch");
         if (in.peek()!=std::char_traits<char>::eof())
             throw std::runtime_error("Tệp rỗng có payload thừa sau Header.");
+        diagnose(options, "decode: empty payload EOF checked");
         temp.publish();
+        diagnose(options, "decode: empty output published");
         report(options,Phase::Completed,0,0,"Đã khôi phục tệp rỗng");
         return;
     }
