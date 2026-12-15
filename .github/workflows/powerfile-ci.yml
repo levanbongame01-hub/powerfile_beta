@@ -28,6 +28,12 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Test
         run: ctest --test-dir build --verbose --output-on-failure
+      - name: Run quick benchmark matrix
+        run: ./build/powerfile_benchmarks --quick --seconds-per-block 1 --csv build/powerfile-benchmark.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: powerfile-benchmark-linux
+          path: build/powerfile-benchmark.csv
 
   windows:
     runs-on: windows-2022
@@ -41,3 +47,9 @@ jobs:
         run: cmake --build build --config Release --parallel 2
       - name: Run tests
         run: ctest --test-dir build -C Release --verbose --output-on-failure
+      - name: Run quick benchmark matrix
+        run: .\\build\\Release\\powerfile_benchmarks.exe --quick --seconds-per-block 1 --csv build\\powerfile-benchmark.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: powerfile-benchmark-windows
+          path: build/powerfile-benchmark.csv

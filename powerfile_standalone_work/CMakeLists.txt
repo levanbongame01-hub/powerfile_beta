@@ -57,3 +57,17 @@ if(WIN32)
     install(TARGETS powerfile_gui RUNTIME DESTINATION .)
 endif()
 install(FILES README_USER.md SPEC.md DESTINATION docs)
+
+
+# Cross-platform benchmark harness for representative input patterns.
+add_executable(powerfile_benchmarks benchmarks/benchmark.cpp)
+target_link_libraries(powerfile_benchmarks PRIVATE powerfile_core)
+if(WIN32)
+    target_link_libraries(powerfile_benchmarks PRIVATE psapi)
+endif()
+if(MSVC)
+    set_property(TARGET powerfile_benchmarks PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    target_compile_options(powerfile_benchmarks PRIVATE /W4 /EHsc /utf-8)
+else()
+    target_compile_options(powerfile_benchmarks PRIVATE -Wall -Wextra -Wpedantic)
+endif()
