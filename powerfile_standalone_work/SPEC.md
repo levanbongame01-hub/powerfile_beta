@@ -568,3 +568,48 @@ Kích thước tệp lớn không làm tràn Header trong giới hạn uint64 n�
 - **ĐÃ XÁC NHẬN:** Ưu tiên số một là dữ liệu khôi phục chính xác từng byte.
 - **ĐÃ XÁC NHẬN:** Phân rã/hợp nhất không được làm mất hoặc thay đổi dữ liệu gốc.
 - **ĐÃ XÁC NHẬN:** Khi không thể xác minh, phải dừng và báo lỗi, không công bố đầu ra không hợp lệ.
+
+
+## 14. Thuật toán tìm k tối ưu — trái tim của PowerFile
+
+**Trạng thái:** NGUYÊN TẮC CỐT LÕI được người dùng yêu cầu bổ sung ngày 15-12-2026. Mục này làm rõ thứ tự ưu tiên kiến trúc và tiêu chí phát triển; không tuyên bố solver tổng quát đã được triển khai.
+
+### 14.1. Vai trò trung tâm
+
+- Thuật toán tìm số hạng tối ưu (k_{\min}) là **trái tim của PowerFile**, là năng lực thuật toán trung tâm tạo nên mục đích và giá trị của phần mềm.
+- Mục tiêu chính của PowerFile không chỉ là chuyển đổi định dạng hoặc khôi phục dữ liệu, mà là tìm biểu diễn chính xác mỗi block bằng tổng số lũy thừa với số lượng số hạng ít nhất có thể, theo miền (x,y) đã quy định tại mục 4.
+- Mọi thành phần khác — giao diện, đọc/ghi tệp, định dạng archive, mã hóa/giải mã, quản lý bộ nhớ, đa luồng, SIMD, logging và đóng gói — phải hỗ trợ, bảo vệ hoặc khai thác kết quả của solver; không được làm sai lệch mục tiêu toán học này.
+- Khi phải lựa chọn thứ tự đầu tư phát triển, solver tìm (k_{\min}) là ưu tiên nghiên cứu và phát triển chiến lược số một. Các phần I/O và khôi phục dữ liệu vẫn là điều kiện an toàn bắt buộc để sản phẩm sử dụng được, nhưng không thay thế solver và không được xem binary fallback là thành tựu tối ưu nén.
+
+### 14.2. Tiêu chí kết quả không được đánh đồng
+
+Mỗi block phải báo cáo rõ một trong các trạng thái:
+- `OPTIMAL_PROVEN`: đã tìm thấy biểu diễn chính xác với (k=k_{\min}), đồng thời có chứng minh/kiểm tra đầy đủ rằng không tồn tại biểu diễn hợp lệ với ít hơn (k) số hạng.
+- `BEST_FOUND`: đã tìm thấy biểu diễn chính xác có (k) số hạng tốt nhất hiện biết trong ngân sách tìm kiếm, nhưng chưa chứng minh không có nghiệm ngắn hơn.
+- `INCOMPLETE`: chưa hoàn tất việc tìm kiếm/chứng minh; nếu có incumbent thì phải báo riêng số hạng và xác minh chính xác của incumbent.
+- Không được gắn nhãn tối ưu dựa trên greedy, heuristic, logarit, beam search hoặc việc không tìm thấy nghiệm tốt hơn trong một khoảng thời gian hữu hạn.
+- Mọi nghiệm được trả về, kể cả BEST_FOUND, phải được xác minh bằng số học nguyên chính xác: tổng các (x_i^{y_i}) đúng bằng (N), từng cặp thuộc miền hợp lệ và không có số hạng 0.
+
+### 14.3. Kiến trúc solver và nguyên tắc chứng minh
+
+- Tách solver thành module độc lập với GUI và I/O; định nghĩa giao diện đầu vào (N), miền cơ số/số mũ, ngân sách tài nguyên, trạng thái hủy và đầu ra gồm nghiệm, trạng thái chứng minh, thống kê và proof ledger.
+- Duy trì nghiệm tốt nhất hiện có (incumbent/BEST_K) trong suốt quá trình; nghiệm mới chỉ thay incumbent khi có ít số hạng hơn và vẫn được xác minh chính xác.
+- Tổ chức tìm kiếm theo thứ tự (k) tăng dần hoặc dùng phương pháp tương đương có chứng minh; phải xử lý các trường hợp (k=1), (k=2) và (k\ge3), không dừng ở dạng một lũy thừa cộng một lũy thừa hoặc binary fallback.
+- Nghiên cứu và kết hợp sinh ứng viên lũy thừa, logarithmic estimates, integer roots, multi-candidate greedy, backtracking, Meet-in-the-Middle, Branch and Bound, local improvement và song song hóa. Đây là các kỹ thuật tìm kiếm/định hướng; riêng heuristic không được dùng làm căn cứ cắt tỉa không chứng minh.
+- Mọi phép cắt tỉa để chứng minh tối ưu phải dựa trên cận toán học hợp lệ, kiểm tra bằng số học chính xác hoặc lập luận đầy đủ; không loại nhánh chỉ vì điểm heuristic thấp.
+- Proof ledger phải ghi nhận miền đã xét, các nhánh đã loại, cận dùng để loại, căn cứ chứng minh và trạng thái hoàn tất. Chỉ công bố OPTIMAL_PROVEN khi ledger và quy trình tìm kiếm chứng minh bao phủ đầy đủ mọi khả năng có ít hơn (k) số hạng.
+- Logarit và floating point chỉ được dùng để xếp hạng hoặc ước lượng ứng viên. Trước khi chấp nhận, loại bỏ hoặc cắt nhánh, phải hiệu chỉnh bằng căn nguyên/lũy thừa giới hạn và phép toán Big Integer chính xác.
+
+### 14.4. Hiệu quả nén và báo cáo
+
+- Vì mỗi số hạng tương ứng một bản ghi 64 bit, giảm (k) trực tiếp giảm số bản ghi payload của block. Solver cần báo cáo ít nhất (k), số byte record, thời gian tìm kiếm, số ứng viên/nhánh đã xét và trạng thái chứng minh.
+- Benchmark phải so sánh số hạng và thời gian giữa baseline (ví dụ binary decomposition), greedy, LAG và các solver cải tiến trên cùng bộ dữ liệu. Không chỉ báo tốc độ mà bỏ qua chất lượng (k).
+- Không hy sinh tính chính xác khôi phục để giảm (k). Độ chính xác dữ liệu là điều kiện bắt buộc; tối ưu (k) là mục tiêu toán học trung tâm trong miền các biểu diễn chính xác.
+- Nếu solver chưa thể chứng minh tối ưu cho block đầy đủ (2^{24}) bit trong thực tế, phần mềm phải công khai giới hạn và trạng thái BEST_FOUND/INCOMPLETE; không quảng cáo là đã nén tối ưu.
+
+### 14.5. Trạng thái triển khai
+
+- **ĐÃ XÁC NHẬN VỀ ĐỊNH HƯỚNG:** Thuật toán tìm (k) tối ưu là trái tim của PowerFile.
+- **CHƯA HOÀN THÀNH:** Solver tổng quát chứng minh (k_{\min}) cho mọi block.
+- **KHÔNG ĐƯỢC ĐÁNH ĐỒNG:** Binary fallback hiện tại bảo toàn dữ liệu chính xác nhưng không bảo đảm (k) tối thiểu.
+- Các thuật toán/kiến trúc liệt kê tại mục này là yêu cầu nghiên cứu và thiết kế; không được ghi thành ĐÃ THỰC HIỆN hoặc ĐÃ KIỂM THỬ khi chưa có mã nguồn, chứng minh và kết quả test tương ứng.
