@@ -17,10 +17,21 @@ This source package is not itself a Windows installer. A Windows executable must
 
 This is still an alpha, not the completed LAG solver. The search prototype is restricted to small inputs (up to 4096 bits); a full 2^24-bit block uses the exact binary fallback. The fallback preserves data exactly but does not minimize the number of terms. The current search does not implement exhaustive P-P, general beam/backtracking, a complete k>=3 solver, proof ledger, or full resumable checkpoints. Do not interpret a successful round trip as proof of optimal compression.
 
+## Search-time options
+
+- Default initial window: **5 seconds per block**.
+- Change it with `--initial-window N` or the equivalent `--search-window-seconds N`.
+- Example: `powerfile encode input.bin output.pwf --search-window-seconds 30` uses a 30-second initial window.
+- This initial window is an assessment/progress interval, not a hard timeout. With the default `--max-search-seconds 0`, the implemented search stages are not stopped just because the initial window elapsed.
+- Optional `--max-search-seconds N` is a separate total-search cap. Leave it at 0 (default) to avoid imposing that cap.
+- Ctrl+C requests a controlled stop; the current alpha then uses the exact binary fallback for the active block.
+
+The current candidate engine is incomplete: it does not guarantee a compact k for every block. If its implemented search stages finish without a witness, the exact binary fallback preserves the data but does not prove minimum k.
+
 ## Command line
 
 ```text
-powerfile encode <input-file> <encoded-file> [--threads N] [--initial-window 5] [--max-search-seconds N]
+powerfile encode <input-file> <encoded-file> [--threads N] [--initial-window N] [--search-window-seconds N] [--max-search-seconds N]
 powerfile decode <encoded-file> <restored-file>
 ```
 
