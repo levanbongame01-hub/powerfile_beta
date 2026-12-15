@@ -18,6 +18,8 @@ using ProgressCallback = std::function<void(const Progress&)>;
 struct Options {
     std::atomic_bool* cancel = nullptr;
     ProgressCallback progress;
+    // Optional diagnostic hook for platform-specific test failures; empty in normal use.
+    std::function<void(const std::string&)> diagnostic;
     // Search budget applied independently to each 2^24-bit block.
     // Zero disables heuristic search and uses the exact binary fallback.
     uint32_t optimization_time_seconds = 5;
