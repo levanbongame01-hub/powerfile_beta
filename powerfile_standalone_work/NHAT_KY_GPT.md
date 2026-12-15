@@ -1962,3 +1962,38 @@ Người dùng yêu cầu lưu toàn bộ tiến trình PowerFile ở cả hai n
 - File nhật ký main: **GIỮ NGUYÊN VÀ TIẾP TỤC LÀ BẢN CHÍNH**.
 - Đồng bộ tự động thời gian thực: **CHƯA THIẾT LẬP**.
 - Bước tiếp theo: tiếp tục mọi thay đổi PowerFile theo quy trình đọc SPEC → đọc nhật ký → thực hiện → cập nhật cả main và Issue #1.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Đánh giá khả năng hoàn thiện PowerFile)
+
+## 31. Yêu cầu người dùng
+
+Người dùng hỏi liệu hiện tại có thể tiếp tục hoàn thiện phần mềm PowerFile theo mục tiêu đã nêu từ phiên đầu tiên hay không.
+
+## 31.1. ĐÃ THỰC HIỆN — đọc tài liệu bắt buộc trước khi đánh giá
+
+- Đã đọc `powerfile_standalone_work/SPEC.md` trên nhánh `main` trước tiên; SHA: `8cf7efa13de9876208c15b138f388b3fb29f86aa`.
+- Sau đó đã đọc `powerfile_standalone_work/NHAT_KY_GPT.md`; SHA lúc đọc: `fd919e261c4aa8f35c43952313ea76340238bdd9`.
+- Không sửa mã nguồn và không chạy build/test trong lượt đánh giá này.
+
+## 31.2. Đánh giá trung thực về khả năng và giới hạn
+
+Có thể tiếp tục phát triển phần mềm từ repository hiện tại, hoàn thiện kiến trúc, mã hóa/giải mã, kiểm thử, giao diện và đóng gói Windows Standalone theo yêu cầu cài đặt xong chạy ngay, không bắt người dùng cài riêng C++, CMake, Boost, Python hoặc thư viện/công cụ phát triển.
+
+Tuy nhiên, không được cam kết trước khi triển khai và kiểm thử rằng mọi khối 2^24 bit sẽ tìm được lời giải `k_min` toàn cục trong thời gian ngắn. Đây là bài toán tối ưu tổ hợp lớn; heuristic chỉ tạo `BEST_FOUND`, còn `OPTIMAL_PROVEN` cần chứng minh không có nghiệm với ít số hạng hơn. Cần đánh giá khả năng tính toán thực tế, có thể cần giới hạn thời gian/tài nguyên và hiển thị trạng thái rõ ràng.
+
+Theo trạng thái đã ghi trong SPEC và nhật ký, alpha trước đây mới có encode/decode round-trip và binary fallback exact; chưa có LAG hoàn chỉnh trên khối 2^24 bit, P-P exhaustive, solver tổng quát k>=3, proof ledger, checkpoint phục hồi đầy đủ, và chưa xác minh bộ cài Windows độc lập. Ngưỡng 4096 bit của alpha đồng nghĩa nó chưa chạy tìm kiếm tối ưu trên khối mục tiêu.
+
+SPEC hiện còn các điểm định dạng chưa chốt: quy ước bit order, metadata/độ dài dữ liệu gốc và padding (trường 16 bit không đủ cho mọi trường hợp), biểu diễn khối 0/khối cuối, endianness, cùng hệ điều hành/ngôn ngữ/kiến trúc và giao diện cuối. Các điểm này cần được xử lý minh bạch, không tự ý thay yêu cầu đã xác nhận.
+
+## 31.3. Trạng thái
+
+- Đánh giá khả năng tiếp tục phát triển: **ĐÃ THỰC HIỆN**.
+- Sửa mã nguồn: **CHƯA THỰC HIỆN**.
+- Build/test ở phiên đánh giá này: **CHƯA THỰC HIỆN**.
+- Cam kết tìm được `k_min` toàn cục cho mọi khối 2^24 bit với thời gian cố định: **KHÔNG CAM KẾT** nếu chưa có chứng minh/benchmark.
+- Mục tiêu sản phẩm Windows standalone không yêu cầu người dùng cài công cụ phát triển: **GIỮ NGUYÊN LÀ YÊU CẦU BẮT BUỘC**.
+
+Bước tiếp theo khi bắt đầu triển khai: kiểm kê repository và mã nguồn hiện có, xác định trạng thái build/test thực tế, lập danh sách điểm SPEC cần người dùng chốt, sau đó triển khai theo từng giai đoạn có kiểm thử và cập nhật Issue #1 cùng file main.
