@@ -2424,3 +2424,34 @@ Commit test: 3af1a1fd14897f5c628ce7170aef86afd56ea049.
 ### 40.4. Đồng bộ
 
 - Đã nối mục 40 vào NHAT_KY_GPT.md trên main; cần đăng cùng nội dung lên Issue #1 và xác minh hai nơi.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Người dùng xác nhận solver tối ưu k là trái tim PowerFile)
+
+## 41. Thuật toán tìm k tối ưu là trái tim của phần mềm
+
+Người dùng yêu cầu bổ sung rõ vào định hướng dự án rằng **thuật toán tìm k tối ưu là trái tim của PowerFile**. Đây là nguyên tắc ưu tiên chiến lược, không phải một tính năng phụ.
+
+### 41.1. Nội dung đã ghi vào SPEC
+
+- Solver tìm (k_{\min}) là năng lực thuật toán trung tâm và mục tiêu phát triển chiến lược số một của PowerFile.
+- Mỗi block phải được biểu diễn bằng tổng lũy thừa chính xác với số hạng ít nhất có thể trong miền cơ số/số mũ đã xác nhận.
+- GUI, I/O, định dạng, mã hóa/giải mã, bộ nhớ, đa luồng và đóng gói phải phục vụ/bảo vệ mục tiêu solver; không được thay thế mục tiêu đó.
+- Phân biệt nghiêm ngặt `OPTIMAL_PROVEN`, `BEST_FOUND` và `INCOMPLETE`. Chỉ gọi tối ưu khi có chứng minh không tồn tại nghiệm với ít số hạng hơn.
+- Duy trì incumbent/BEST_K; xây dựng solver cho (k=1), (k=2), (k\ge3); nghiên cứu candidate generation, integer roots, LAG/multi-candidate greedy, backtracking, MITM, Branch and Bound, local improvement và proof ledger.
+- Heuristic/logarit chỉ định hướng hoặc xếp hạng ứng viên; không được dùng để cắt tỉa nếu không có chứng minh. Mọi nghiệm phải được xác minh bằng Big Integer chính xác.
+- Binary fallback hiện tại chỉ bảo toàn dữ liệu, không bảo đảm tối ưu (k); phải báo đúng trạng thái, không quảng cáo là nén tối ưu.
+- Benchmark phải đo cả chất lượng (k) lẫn thời gian/tài nguyên.
+
+### 41.2. Đồng bộ
+
+- **ĐÃ THỰC HIỆN:** Đọc SPEC.md trên main trước khi cập nhật.
+- **ĐÃ THỰC HIỆN:** Đọc toàn bộ NHAT_KY_GPT.md trên main trước khi cập nhật.
+- **ĐÃ THỰC HIỆN:** Bổ sung mục 14 vào SPEC.md để xác lập solver tối ưu (k) là trái tim PowerFile.
+- **ĐÃ THỰC HIỆN:** Bổ sung mục 41 vào NHAT_KY_GPT.md để lưu quyết định và trạng thái.
+- **CHƯA THỰC HIỆN:** Chưa thay đổi thuật toán hay mã nguồn solver trong lượt này.
+- **CHƯA KIỂM THỬ:** Chưa có benchmark/chứng minh mới; không có tuyên bố solver đã hoàn thành.
+- **BƯỚC TIẾP THEO:** Đối chiếu source và các gói nghiên cứu cũ với mục tiêu mục 14 trước khi quyết định thiết kế/viết tiếp solver.
+
