@@ -55,3 +55,16 @@
 - The 131,071-byte random fixture may produce a large number of binary-fallback records; this is a hypothesis to measure, not a proven bottleneck.
 - No core optimization or fixture reduction has been made. Await Windows/Linux timings before selecting a targeted optimization.
 - Status: instrumentation implemented; new CI measurement pending. Beta remains development-only.
+
+
+## Phase timing result — workflow 49543997883 (run #90, 2026-12-15)
+
+- Windows Configure/Build (Core, CLI, Win32 GUI, tests): PASS. Windows CTest: PASS 1/1, **202.61 s**.
+- Linux Configure/Build/CTest: PASS 1/1, **0.36 s**.
+- Windows per-fixture logs show the 131,071-byte random fixture takes only **212 ms total** (encode 177 ms, decode 33 ms, compare 1 ms). It is not the dominant cause.
+- Solver integration fixture is 2 MiB, with 3^40 + 5 placed in the final eight bytes and optimization_time_seconds=2.
+- Whole encode_file() call in that integration takes about **101.13 s**. This includes encoding, solver and internal decode/byte verification; it is not a solver-only measurement.
+- The subsequent external decode_file() call takes about **100.89 s**. These two phases account for nearly all Windows CTest time.
+- **Finding:** bottleneck is in the Solver integration path for the 2 MiB block, not the random fixture. Exact internal cause remains unknown.
+- Next: instrument bytes-to-BigInt conversion, optimize_block actual elapsed time, residual serialization, internal verification decode, and decode subphases (record reading, power accumulation, block reconstruction, output write). Preserve all tests, format and byte-for-byte verification; do not optimize speculatively.
+- Windows/Linux CI is green, but solver 5/10/30-second representative benchmarks, manual GUI tests and installer/clean-machine install-uninstall remain outstanding. No Beta completion is claimed.
