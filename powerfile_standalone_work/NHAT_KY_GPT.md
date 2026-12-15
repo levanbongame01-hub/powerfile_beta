@@ -2490,3 +2490,46 @@ Người dùng xác nhận không nên buộc phần mềm chờ đến khi tìm
 - **CHƯA THỰC HIỆN:** Chưa thay đổi mã nguồn solver hoặc GUI; chưa có bộ điều phối thời gian/checkpoint.
 - **CHƯA KIỂM THỬ:** Chưa benchmark 5/10/30 giây; chưa xác nhận mức cải thiện k thực tế theo thời gian.
 - **BƯỚC TIẾP THEO:** Khi triển khai solver, xây dựng cơ chế tìm nghiệm ban đầu nhanh, cải thiện liên tục, dừng theo deadline và báo trạng thái chứng minh trung thực.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Tích hợp solver tìm k theo thời gian và trường tùy chỉnh 5 giây)
+
+## 43. Tranche solver Anytime đầu tiên đã được nối vào encoder
+
+Người dùng yêu cầu hoàn thiện mã nguồn. Đã đọc SPEC.md trước, sau đó đọc toàn bộ NHAT_KY_GPT.md; kiểm kê source, CI và các ghi chú nghiên cứu LAG cũ trước khi sửa.
+
+### 43.1. Mã nguồn đã thay đổi
+
+- Thêm src/solver.hpp và src/solver.cpp: bộ tìm kiếm có giới hạn thời gian, sinh ứng viên cơ số theo các lớp, dùng logarit để xếp thứ tự ứng viên, xác minh lũy thừa bằng Big Integer, giữ nhiều nhánh trong beam nhỏ và duy trì incumbent.
+- Tích hợp solver vào src/core.cpp. Ngân sách áp dụng riêng cho từng block 2^24 bit; mặc định 5 giây. Kết quả báo k, số ứng viên đã kiểm tra, thời gian và trạng thái.
+- Thêm Options.optimization_time_seconds trong src/core.hpp.
+- Thêm trường nhập thời gian tối ưu k (giây/block), mặc định 5, trong src/gui_win32.cpp.
+- CLI src/main.cpp nhận tham số thời gian tùy chọn khi encode.
+- CMakeLists.txt biên dịch solver.cpp.
+- tests/format_tests.cpp bổ sung kiểm tra trường hợp tìm thấy một lũy thừa chính xác (k=1) và ứng viên hai số hạng gần lũy thừa. Các fixture round-trip thông thường đặt thời gian tìm kiếm bằng 0 để kiểm thử format nhanh và xác định.
+
+### 43.2. Quy tắc kết quả và giới hạn cần công khai
+
+- Nếu tìm thấy biểu diễn chính xác một số hạng, k=1 được chứng minh tối ưu toàn cục; N=0 cũng có k=0.
+- Các trường hợp còn lại hiện báo BEST_FOUND; solver hiện tại chưa chứng minh tổng quát k=2 hoặc k>=3.
+- Khi hết thời gian, phần dư được ghi bằng khai triển nhị phân chính xác. Tính đúng đắn/khôi phục dữ liệu vẫn ưu tiên tuyệt đối.
+- Tăng thời gian chỉ tăng cơ hội cải thiện nghiệm; không bảo đảm k giảm hoặc đạt k_min.
+- Đây là tranche thuật toán ban đầu, chưa phải hoàn thiện cuối cùng của solver. Cần tiếp tục phát triển candidate engine, backtracking/local improvement, MITM, cận chứng minh và proof ledger.
+
+### 43.3. Sửa lỗi decoder và CI
+
+- Trước đó Windows CI đã compile GUI/CLI/test nhưng CTest gặp segmentation fault.
+- Đã sửa decoder để không gọi Boost import_bits với toàn bộ mảng limb bằng 0; chỉ import từ limb khác 0 cao nhất. Đồng thời giảm công việc trên block zero-heavy.
+- CI Linux/Windows cho tranche solver mới đang chờ chạy lại trên commit mới nhất; chưa ghi nhận pass.
+- Chưa benchmark chất lượng k với block thực 2^24 bit ở các mốc 5/10/30 giây; chưa kiểm thử GUI thủ công hoặc installer.
+
+### 43.4. Trạng thái
+
+- **ĐÃ THỰC HIỆN:** Thêm solver thời gian giới hạn và nối vào pipeline encode.
+- **ĐÃ THỰC HIỆN:** Giao diện GUI có mặc định 5 giây/block và cho phép nhập thời gian khác.
+- **ĐÃ THỰC HIỆN:** CLI hỗ trợ tham số giây/block.
+- **ĐÃ THỰC HIỆN:** Bổ sung test solver một hạng và gần lũy thừa hai hạng.
+- **CHƯA KIỂM THỬ:** CI mới nhất, Windows CTest, benchmark block 2^24 bit, GUI thủ công, installer.
+- **CHƯA HOÀN THÀNH:** Chứng minh k_min tổng quát; solver k=2 và k>=3 vẫn là việc tiếp theo.
