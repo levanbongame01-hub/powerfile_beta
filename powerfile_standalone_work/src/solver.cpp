@@ -72,12 +72,22 @@ long double log2_exact_scale(const cpp_int& value) {
            std::log2(static_cast<long double>(top));
 }
 
-uint64_t count_nonzero_u32_chunks(const cpp_int& value) {
+uint64_t popcount_exact(const cpp_int& value) {
     if (value == 0) return 0;
-    std::vector<uint32_t> chunks;
-    boost::multiprecision::export_bits(value, std::back_inserter(chunks), 32, true);
-    return static_cast<uint64_t>(std::count_if(
-        chunks.begin(), chunks.end(), [](uint32_t chunk) { return chunk != 0; }));
+    std::vector<uint8_t> bytes;
+    boost::multiprecision::export_bits(value, std::back_inserter(bytes), 8, true);
+    static const std::array<uint8_t, 256> counts = [] {
+        std::array<uint8_t, 256> table{};
+        for (unsigned i = 0; i < 256; ++i) {
+            unsigned x = i, n = 0;
+            while (x) { n += x & 1u; x >>= 1u; }
+            table[i] = static_cast<uint8_t>(n);
+        }
+        return table;
+    }();
+    uint64_t total = 0;
+    for (uint8_t byte : bytes) total += counts[byte];
+    return total;
 }
 
 // Exact positive-integer product bound check. The bit-length lower bound
@@ -212,7 +222,7 @@ SolverResult optimize_block(const cpp_int& value, uint32_t budget_seconds,
         return result;
     }
 
-    const uint64_t fallback_k = count_nonzero_u32_chunks(value);
+    const uint64_t fallback_k = popcount_exact(value);
     result.best_k = fallback_k;
     if (fallback_k == 1) {
         // A one-term exact representation is automatically globally optimal.
@@ -267,7 +277,7 @@ SolverResult optimize_block(const cpp_int& value, uint32_t budget_seconds,
                     continue;
                 }
 
-                child.score += count_nonzero_u32_chunks(child.residual);
+                child.score += popcount_exact(child.residual);
                 if (child.score < result.best_k) {
                     result.best_k = child.score;
                     result.prefix = child.prefix;
