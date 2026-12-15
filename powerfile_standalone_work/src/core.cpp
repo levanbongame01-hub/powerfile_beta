@@ -1,0 +1,345 @@
+#include "core.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
+#include <system_error>
+#include <vector>
+#include <iterator>
+
+#include <boost/multiprecision/cpp_int.hpp>
+
+#ifdef _WIN32
+#  define NOMINMAX
+#  include <windows.h>
+#else
+#  include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+using boost::multiprecision::cpp_int;
+
+namespace powerfile {
+namespace {
+constexpr uint64_t kBlockBits = uint64_t{1} << 24;
+constexpr size_t kBlockBytes = static_cast<size_t>(kBlockBits / 8);
+constexpr uint64_t kMaxU32 = std::numeric_limits<uint32_t>::max();
+constexpr char kMagic[4] = {'P','W','F','L'};
+constexpr size_t kHeaderBytes = 32;
+
+uint64_t block_count_for(uint64_t bits) {
+    const uint64_t q = bits / kBlockBits;
+    const uint64_t r = bits % kBlockBits;
+    return q + (r != 0 ? 1u : 0u);
+}
+uint32_t padding_for(uint64_t bits) {
+    if (bits == 0) return 0;
+    const uint64_t r = bits % kBlockBits;
+    return r == 0 ? 0u : static_cast<uint32_t>(kBlockBits - r);
+}
+void check_cancel(const Options& o) {
+    if (o.cancel && o.cancel->load(std::memory_order_relaxed))
+        throw std::runtime_error("Tác vụ đã được người dùng hủy.");
+}
+void report(const Options& o, Phase p, uint64_t done, uint64_t total, const char* msg) {
+    if (o.progress) o.progress(Progress{p, done, total, msg});
+}
+void put_u16(std::ostream& out, uint16_t v) {
+    out.put(static_cast<char>((v >> 8) & 0xff));
+    out.put(static_cast<char>(v & 0xff));
+}
+void put_u32(std::ostream& out, uint32_t v) {
+    for (int s=24; s>=0; s-=8) out.put(static_cast<char>((v >> s) & 0xff));
+}
+void put_u64(std::ostream& out, uint64_t v) {
+    for (int s=56; s>=0; s-=8) out.put(static_cast<char>((v >> s) & 0xff));
+}
+uint16_t get_u16(std::istream& in) {
+    unsigned char b[2];
+    in.read(reinterpret_cast<char*>(b), 2);
+    if (in.gcount()!=2) throw std::runtime_error("Header bị cắt: thiếu uint16.");
+    return static_cast<uint16_t>((uint16_t(b[0])<<8)|b[1]);
+}
+uint32_t get_u32(std::istream& in) {
+    unsigned char b[4];
+    in.read(reinterpret_cast<char*>(b), 4);
+    if (in.gcount()!=4) throw std::runtime_error("Header/bản ghi bị cắt: thiếu uint32.");
+    uint32_t v=0; for (auto c:b) v=(v<<8)|c; return v;
+}
+uint64_t get_u64(std::istream& in) {
+    unsigned char b[8];
+    in.read(reinterpret_cast<char*>(b), 8);
+    if (in.gcount()!=8) throw std::runtime_error("Bản ghi bị cắt: cần đủ 8 byte.");
+    uint64_t v=0; for (auto c:b) v=(v<<8)|c; return v;
+}
+void write_header(std::ostream& out, uint64_t bits, uint64_t blocks, uint32_t padding) {
+    out.write(kMagic, 4);
+    put_u16(out, 1);                 // Version
+    put_u16(out, 0);                 // Flags
+    put_u64(out, bits);              // OriginalBitLength
+    put_u64(out, blocks);            // BlockCount
+    put_u16(out, static_cast<uint16_t>(padding >> 16));
+    put_u16(out, static_cast<uint16_t>(padding & 0xffff));
+    put_u32(out, 0);                 // Reserved
+    if (!out) throw std::runtime_error("Không ghi được Header PowerFile.");
+}
+struct Header { uint64_t bits{}, blocks{}; uint32_t padding{}; };
+Header read_header(std::istream& in) {
+    char magic[4]{};
+    in.read(magic,4);
+    if (in.gcount()!=4 || !std::equal(magic,magic+4,kMagic))
+        throw std::runtime_error("Magic không hợp lệ: tệp không phải PowerFile PWFL.");
+    const auto version=get_u16(in);
+    const auto flags=get_u16(in);
+    Header h;
+    h.bits=get_u64(in);
+    h.blocks=get_u64(in);
+    const uint32_t hi=get_u16(in), lo=get_u16(in);
+    h.padding=(hi<<16)|lo;
+    const auto reserved=get_u32(in);
+    if (version!=1) throw std::runtime_error("Phiên bản PowerFile không được hỗ trợ.");
+    if (flags!=0 || reserved!=0) throw std::runtime_error("Header có Flags/Reserved không hợp lệ.");
+    if ((h.bits%8)!=0) throw std::runtime_error("Phiên bản này chỉ nhận tệp byte-aligned.");
+    if (h.blocks!=block_count_for(h.bits)) throw std::runtime_error("BlockCount không khớp OriginalBitLength.");
+    if (h.padding!=padding_for(h.bits)) throw std::runtime_error("Padding trong Header không khớp độ dài gốc.");
+    if (h.blocks==0 && h.padding!=0) throw std::runtime_error("Tệp rỗng phải có Padding bằng 0.");
+    return h;
+}
+cpp_int bytes_to_integer(const std::vector<uint8_t>& bytes) {
+    cpp_int n=0;
+    boost::multiprecision::import_bits(n, bytes.begin(), bytes.end(), 8, true);
+    return n;
+}
+cpp_int pow_limited(uint32_t base, uint32_t exponent, const cpp_int& limit) {
+    if (base==0 || exponent==0) throw std::runtime_error("Bản ghi số hạng 0 hoặc số mũ 0 không hợp lệ.");
+    if (base==1) {
+        if (exponent!=1) throw std::runtime_error("Số hạng 1 phải dùng cặp chuẩn (1,1).");
+        return 1;
+    }
+    if (exponent==1) return cpp_int(base);
+    cpp_int result=1, factor=base;
+    uint32_t e=exponent;
+    while (e) {
+        if (e&1u) {
+            if (factor!=0 && result>limit/factor)
+                throw std::runtime_error("Lũy thừa vượt giới hạn block.");
+            result*=factor;
+        }
+        e>>=1u;
+        if (e) {
+            if (factor>limit/factor) factor=limit+1;
+            else factor*=factor;
+        }
+    }
+    if (result>limit) throw std::runtime_error("Lũy thừa vượt giới hạn block.");
+    return result;
+}
+void write_record(std::ostream& out, uint32_t base, uint32_t exponent) {
+    if (base==0 || exponent==0 || (base==1 && exponent!=1))
+        throw std::logic_error("Encoder tạo bản ghi không chuẩn.");
+    put_u64(out,(uint64_t(base)<<32)|exponent);
+    if (!out) throw std::runtime_error("Lỗi ghi bản ghi PowerFile.");
+}
+void encode_block(std::ostream& out, const std::vector<uint8_t>& bytes) {
+    const cpp_int n=bytes_to_integer(bytes);
+    if (n==0) return; // Empty block segment
+    if (n<=kMaxU32) {
+        write_record(out,n.convert_to<uint32_t>(),1);
+        return;
+    }
+    // Exact binary decomposition: always reconstructs the block exactly.
+    // It is a correctness fallback, NOT a proof of minimum k.
+    cpp_int remaining=n;
+    while (remaining!=0) {
+        const unsigned bit=boost::multiprecision::lsb(remaining);
+        if (bit==0) write_record(out,1,1);
+        else write_record(out,2,static_cast<uint32_t>(bit));
+        remaining &= (remaining-1);
+    }
+}
+std::vector<uint8_t> integer_to_padded_block(const cpp_int& value, uint64_t valid_bits, uint32_t padding) {
+    const cpp_int max_value=(cpp_int(1)<<kBlockBits)-1;
+    if (value<0 || value>max_value) throw std::runtime_error("Tổng số hạng vượt 2^24 bit.");
+    if (padding) {
+        const cpp_int mask=(cpp_int(1)<<padding)-1;
+        if ((value & mask)!=0) throw std::runtime_error("Các bit padding cuối block không bằng 0.");
+    }
+    std::vector<uint8_t> packed;
+    boost::multiprecision::export_bits(value,std::back_inserter(packed),8,true);
+    if (packed.size()>kBlockBytes) throw std::runtime_error("Block sau giải mã vượt 2 MiB.");
+    std::vector<uint8_t> full(kBlockBytes,0);
+    std::copy(packed.begin(),packed.end(),full.end()-static_cast<std::ptrdiff_t>(packed.size()));
+    const uint64_t valid_bytes=valid_bits/8;
+    if (valid_bytes>kBlockBytes) throw std::logic_error("valid_bytes vượt kích thước block.");
+    full.resize(static_cast<size_t>(valid_bytes));
+    return full;
+}
+class TempOutput {
+public:
+    explicit TempOutput(const fs::path& destination) : destination_(fs::absolute(destination)) {
+        if (fs::exists(destination_)) throw std::runtime_error("Tệp đích đã tồn tại; hãy chọn tên khác để tránh ghi đè.");
+        auto parent=destination_.parent_path();
+        if (parent.empty()) parent=fs::current_path();
+        if (!fs::exists(parent) || !fs::is_directory(parent))
+            throw std::runtime_error("Thư mục đích không tồn tại.");
+        const auto tick=std::chrono::steady_clock::now().time_since_epoch().count();
+        for (unsigned i=0;i<100;++i) {
+            temp_=parent/(destination_.filename().wstring()+L".powerfile-tmp-"+std::to_wstring(tick)+L"-"+std::to_wstring(i));
+            if (!fs::exists(temp_)) break;
+            temp_.clear();
+        }
+        if (temp_.empty()) throw std::runtime_error("Không tạo được tên tệp tạm.");
+        stream_.open(temp_,std::ios::binary|std::ios::out|std::ios::trunc);
+        if (!stream_) throw std::runtime_error("Không tạo được tệp tạm trong thư mục đích.");
+    }
+    ~TempOutput() {
+        if (!published_) {
+            stream_.close();
+            std::error_code ec; fs::remove(temp_,ec);
+        }
+    }
+    std::ostream& stream() { return stream_; }
+    void publish() {
+        stream_.flush();
+        if (!stream_) throw std::runtime_error("Lỗi flush tệp tạm.");
+        stream_.close();
+        if (stream_.fail()) throw std::runtime_error("Lỗi đóng tệp tạm.");
+#ifdef _WIN32
+        if (!MoveFileW(temp_.c_str(),destination_.c_str()))
+            throw std::runtime_error("Không thể công bố tệp đích (có thể tệp đã tồn tại hoặc bị khóa).");
+#else
+        if (::link(temp_.c_str(),destination_.c_str())!=0)
+            throw std::runtime_error("Không thể công bố tệp đích (có thể tệp đã tồn tại hoặc filesystem không hỗ trợ hard-link).");
+        if (::unlink(temp_.c_str())!=0)
+            throw std::runtime_error("Đã tạo tệp đích nhưng không xóa được tên tệp tạm.");
+#endif
+        published_=true;
+    }
+private:
+    fs::path destination_,temp_;
+    std::ofstream stream_;
+    bool published_=false;
+};
+void ensure_distinct_paths(const fs::path& source,const fs::path& destination) {
+    const auto a=fs::absolute(source).lexically_normal();
+    const auto b=fs::absolute(destination).lexically_normal();
+    if (a==b) throw std::runtime_error("Tệp nguồn và tệp đích không được trùng nhau.");
+    if (!fs::exists(source) || !fs::is_regular_file(source))
+        throw std::runtime_error("Tệp nguồn không tồn tại hoặc không phải tệp thường.");
+}
+} // namespace
+
+const char* phase_name(Phase p) noexcept {
+    switch(p) {
+        case Phase::Reading:return "Đang đọc";
+        case Phase::Encoding:return "Đang phân rã";
+        case Phase::Decoding:return "Đang hợp nhất";
+        case Phase::Verifying:return "Đang xác minh";
+        case Phase::Publishing:return "Đang công bố tệp";
+        case Phase::Completed:return "Hoàn tất";
+    }
+    return "Không rõ";
+}
+void encode_file(const fs::path& source,const fs::path& destination,const Options& options) {
+    ensure_distinct_paths(source,destination);
+    const auto raw_size=fs::file_size(source);
+    if (raw_size>std::numeric_limits<uint64_t>::max()/8)
+        throw std::runtime_error("Kích thước tệp vượt giới hạn Header uint64.");
+    const uint64_t file_bytes=static_cast<uint64_t>(raw_size);
+    const uint64_t bits=file_bytes*8;
+    const uint64_t blocks=block_count_for(bits);
+    const uint32_t padding=padding_for(bits);
+    std::ifstream in(source,std::ios::binary);
+    if (!in) throw std::runtime_error("Không mở được tệp nguồn.");
+    TempOutput temp(destination);
+    auto& out=temp.stream();
+    write_header(out,bits,blocks,padding);
+    std::vector<uint8_t> block(kBlockBytes,0);
+    uint64_t completed=0;
+    while (completed<blocks) {
+        check_cancel(options);
+        const uint64_t bit_offset=completed*kBlockBits; // completed < blocks derived from uint64 bits
+        const uint64_t valid_bits=std::min<uint64_t>(kBlockBits,bits-bit_offset);
+        const size_t valid_bytes=static_cast<size_t>(valid_bits/8);
+        std::fill(block.begin(),block.end(),0);
+        in.read(reinterpret_cast<char*>(block.data()),static_cast<std::streamsize>(valid_bytes));
+        if (static_cast<size_t>(in.gcount())!=valid_bytes)
+            throw std::runtime_error("Tệp nguồn thay đổi hoặc bị cắt trong khi đọc.");
+        report(options,Phase::Encoding,completed,blocks,"Đang phân rã block");
+        encode_block(out,block);
+        if (completed+1<blocks) put_u64(out,0);
+        if (!out) throw std::runtime_error("Lỗi ghi dữ liệu mã hóa.");
+        ++completed;
+        report(options,Phase::Encoding,completed,blocks,"Đã ghi xong block");
+    }
+    if (in.peek()!=std::char_traits<char>::eof())
+        throw std::runtime_error("Tệp nguồn dài hơn kích thước đã đo; hủy kết quả để tránh mất dữ liệu.");
+    report(options,Phase::Verifying,completed,blocks,"Đang xác minh luồng đầu vào");
+    temp.publish();
+    report(options,Phase::Completed,completed,blocks,"Tệp PowerFile đã được công bố");
+}
+void decode_file(const fs::path& source,const fs::path& destination,const Options& options) {
+    ensure_distinct_paths(source,destination);
+    std::ifstream in(source,std::ios::binary);
+    if (!in) throw std::runtime_error("Không mở được tệp PowerFile.");
+    const Header h=read_header(in);
+    TempOutput temp(destination);
+    auto& out=temp.stream();
+    if (h.blocks==0) {
+        if (in.peek()!=std::char_traits<char>::eof())
+            throw std::runtime_error("Tệp rỗng có payload thừa sau Header.");
+        temp.publish();
+        report(options,Phase::Completed,0,0,"Đã khôi phục tệp rỗng");
+        return;
+    }
+    const cpp_int max_block=(cpp_int(1)<<kBlockBits)-1;
+    uint64_t written_bytes=0;
+    for (uint64_t block=0;block<h.blocks;++block) {
+        check_cancel(options);
+        cpp_int sum=0;
+        if (block+1<h.blocks) {
+            // Non-final block ends only at its required zero separator.
+            for (;;) {
+                const uint64_t rec=get_u64(in);
+                if (rec==0) break;
+                const uint32_t base=static_cast<uint32_t>(rec>>32);
+                const uint32_t exponent=static_cast<uint32_t>(rec);
+                const cpp_int term=pow_limited(base,exponent,max_block);
+                sum+=term;
+                if (sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
+            }
+        } else {
+            // Final block ends at physical EOF; a zero record is forbidden here.
+            while (in.peek()!=std::char_traits<char>::eof()) {
+                const uint64_t rec=get_u64(in);
+                if (rec==0) throw std::runtime_error("Separator sau block cuối không hợp lệ.");
+                const uint32_t base=static_cast<uint32_t>(rec>>32);
+                const uint32_t exponent=static_cast<uint32_t>(rec);
+                const cpp_int term=pow_limited(base,exponent,max_block);
+                sum+=term;
+                if (sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
+            }
+            if (in.bad()) throw std::runtime_error("Lỗi đọc tệp PowerFile.");
+        }
+        const uint64_t bit_offset=block*kBlockBits;
+        const uint64_t valid_bits=std::min<uint64_t>(kBlockBits,h.bits-bit_offset);
+        const uint32_t block_padding=(block+1==h.blocks)?h.padding:0;
+        report(options,Phase::Verifying,block,h.blocks,"Đang xác minh block và padding");
+        auto bytes=integer_to_padded_block(sum,valid_bits,block_padding);
+        out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+        if (!out) throw std::runtime_error("Lỗi ghi block khôi phục.");
+        written_bytes+=static_cast<uint64_t>(bytes.size());
+        report(options,Phase::Decoding,block+1,h.blocks,"Đã hợp nhất và ghi block");
+    }
+    if (in.peek()!=std::char_traits<char>::eof())
+        throw std::runtime_error("Dữ liệu thừa sau block cuối.");
+    if (written_bytes!=h.bits/8)
+        throw std::runtime_error("Kích thước tệp khôi phục không khớp OriginalBitLength.");
+    report(options,Phase::Publishing,h.blocks,h.blocks,"Đang công bố tệp đã xác minh");
+    temp.publish();
+    report(options,Phase::Completed,h.blocks,h.blocks,"Khôi phục chính xác theo Header hoàn tất");
+}
+} // namespace powerfile
