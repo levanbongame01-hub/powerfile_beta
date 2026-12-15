@@ -117,7 +117,8 @@ cpp_int bytes_to_integer(const std::vector<uint8_t>& bytes) {
     boost::multiprecision::import_bits(n, bytes.begin(), bytes.end(), 8, true);
     return n;
 }
-cpp_int pow_limited(uint32_t base, uint32_t exponent, const cpp_int& limit) {
+cpp_int pow_limited(uint32_t base, uint32_t exponent, const cpp_int& limit,
+                    const Options* diagnostics = nullptr) {
     if (base==0 || exponent==0) throw std::runtime_error("Bản ghi số hạng 0 hoặc số mũ 0 không hợp lệ.");
     if (base==1) {
         if (exponent!=1) throw std::runtime_error("Số hạng 1 phải dùng cặp chuẩn (1,1).");
@@ -128,13 +129,26 @@ cpp_int pow_limited(uint32_t base, uint32_t exponent, const cpp_int& limit) {
     uint32_t e=exponent;
     while (e) {
         if (e&1u) {
-            if (factor!=0 && result>limit/factor)
-                throw std::runtime_error("Lũy thừa vượt giới hạn block.");
+            if (factor!=0) {
+                const auto division_started = std::chrono::steady_clock::now();
+                const bool exceeds = result>limit/factor;
+                const auto division_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - division_started).count();
+                if (diagnostics) diagnose(*diagnostics, "decode pow_limited result-bound division us=" +
+                    std::to_string(division_us) + " exponent_remaining=" + std::to_string(e));
+                if (exceeds) throw std::runtime_error("Lũy thừa vượt giới hạn block.");
+            }
             result*=factor;
         }
         e>>=1u;
         if (e) {
-            if (factor>limit/factor) factor=limit+1;
+            const auto division_started = std::chrono::steady_clock::now();
+            const bool square_exceeds = factor>limit/factor;
+            const auto division_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::steady_clock::now() - division_started).count();
+            if (diagnostics) diagnose(*diagnostics, "decode pow_limited square-bound division us=" +
+                std::to_string(division_us) + " exponent_remaining=" + std::to_string(e));
+            if (square_exceeds) factor=limit+1;
             else factor*=factor;
         }
     }
@@ -449,7 +463,14 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
             if (base==2) {
                 add_power_of_two(power2_limbs,exponent);
             } else {
-                other_sum+=pow_limited(base,exponent,max_block);
+                const auto power_started = std::chrono::steady_clock::now();
+                const cpp_int term = pow_limited(base,exponent,max_block,&options);
+                const auto power_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - power_started).count();
+                diagnose(options, "decode record power base=" + std::to_string(base) +
+                    " exponent=" + std::to_string(exponent) + " total_us=" +
+                    std::to_string(power_us));
+                other_sum+=term;
                 if (other_sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
             }
         };
