@@ -48,7 +48,7 @@ void check_cancel(const Options& o) {
 void report(const Options& o, Phase p, uint64_t done, uint64_t total, const std::string& msg) {
     if (o.progress) o.progress(Progress{p, done, total, msg});
 }
-void diagnose(const Options& o, const char* message) {
+void diagnose(const Options& o, const std::string& message) {
     if (o.diagnostic) o.diagnostic(message);
 }
 void put_u16(std::ostream& out, uint16_t v) {
@@ -175,7 +175,9 @@ void write_binary_residual(std::ostream& out, const cpp_int& residual) {
 BlockSearchSummary encode_block(std::ostream& out,
                                 const std::vector<uint8_t>& bytes,
                                 const Options& options) {
+    diagnose(options, "encode block: before bytes_to_integer");
     const cpp_int n = bytes_to_integer(bytes);
+    diagnose(options, "encode block: after bytes_to_integer");
     if (n == 0) return BlockSearchSummary{0, 0, 0, true};
     if (n <= kMaxU32) {
         write_record(out, n.convert_to<uint32_t>(), 1);
@@ -184,8 +186,15 @@ BlockSearchSummary encode_block(std::ostream& out,
 
     // Anytime LAG/beam search keeps an exact incumbent. If the time budget
     // expires, the remaining value is represented exactly in binary.
+    diagnose(options, "encode block: before optimize_block");
     const SolverResult solution =
         optimize_block(n, options.optimization_time_seconds, options.cancel);
+    diagnose(options, "encode block: after optimize_block elapsed_ms=" +
+        std::to_string(solution.elapsed_ms) +
+        " evaluations=" + std::to_string(solution.candidate_evaluations) +
+        " prefix_terms=" + std::to_string(solution.prefix.size()) +
+        " residual_zero=" + std::to_string(solution.residual == 0 ? 1 : 0));
+    diagnose(options, "encode block: before writing terms/residual");
     for (const PowerTerm& term : solution.prefix)
         write_record(out, term.base, term.exponent);
 
@@ -194,6 +203,7 @@ BlockSearchSummary encode_block(std::ostream& out,
     } else if (solution.residual != 0) {
         write_record(out, solution.residual.convert_to<uint32_t>(), 1);
     }
+    diagnose(options, "encode block: after writing terms/residual");
 
     return BlockSearchSummary{solution.best_k,
                               solution.candidate_evaluations,
@@ -386,6 +396,7 @@ void encode_file(const fs::path& source,const fs::path& destination,const Option
     try {
         Options verify_options;
         verify_options.cancel=options.cancel;
+        verify_options.diagnostic=options.diagnostic;
         diagnose(options, "encode: before internal decode");
         decode_file(temp.path(),verify_path,verify_options);
         diagnose(options, "encode: internal decode returned");
@@ -431,6 +442,7 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
         cpp_int other_sum=0;
         std::vector<uint64_t> power2_limbs(static_cast<size_t>(kBlockBits/64),0);
         auto accept_record=[&](uint64_t rec) {
+            ++block_record_count;
             const uint32_t base=static_cast<uint32_t>(rec>>32);
             const uint32_t exponent=static_cast<uint32_t>(rec);
             if (base==2) {
@@ -440,6 +452,8 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
                 if (other_sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
             }
         };
+        uint64_t block_record_count = 0;
+        diagnose(options, "decode block: before reading records");
         if (block+1<h.blocks) {
             // Non-final block ends only at its required zero separator.
             for (;;) {
@@ -456,11 +470,14 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
             }
             if (in.bad()) throw std::runtime_error("Lỗi đọc tệp PowerFile.");
         }
+        diagnose(options, "decode block: after reading records count=" +
+            std::to_string(block_record_count));
         cpp_int binary_sum=0;
         // Avoid passing a full all-zero limb range to Boost.Multiprecision.
         // Besides wasting time on empty/zero blocks, this path triggered a
         // Windows/MSVC runtime crash in the CI test executable. Import only
         // through the highest non-zero limb; an all-zero vector stays cpp_int(0).
+        diagnose(options, "decode block: before importing power2 limbs");
         const auto highest_nonzero = std::find_if(
             power2_limbs.rbegin(), power2_limbs.rend(),
             [](uint64_t limb) { return limb != 0; });
@@ -468,15 +485,20 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
             boost::multiprecision::import_bits(
                 binary_sum, highest_nonzero, power2_limbs.rend(), 64, true);
         }
+        diagnose(options, "decode block: after importing power2 limbs");
         cpp_int sum=other_sum+binary_sum;
         if (sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
         const uint64_t bit_offset=block*kBlockBits;
         const uint64_t valid_bits=std::min<uint64_t>(kBlockBits,h.bits-bit_offset);
         const uint32_t block_padding=(block+1==h.blocks)?h.padding:0;
         report(options,Phase::Verifying,block,h.blocks,"Đang xác minh block và padding");
+        diagnose(options, "decode block: before integer_to_padded_block");
         auto bytes=integer_to_padded_block(sum,valid_bits,block_padding);
+        diagnose(options, "decode block: after integer_to_padded_block");
+        diagnose(options, "decode block: before output write");
         out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
         if (!out) throw std::runtime_error("Lỗi ghi block khôi phục.");
+        diagnose(options, "decode block: after output write");
         written_bytes+=static_cast<uint64_t>(bytes.size());
         report(options,Phase::Decoding,block+1,h.blocks,"Đã hợp nhất và ghi block");
     }

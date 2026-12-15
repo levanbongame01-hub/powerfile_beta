@@ -118,16 +118,32 @@ int main() {
         powerfile::Options solver_options;
         solver_options.optimization_time_seconds=2;
         bool solver_result_reported=false;
+        const auto integration_started = std::chrono::steady_clock::now();
+        auto integration_log = [&](const std::string& message) {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now()-integration_started).count();
+            std::cerr << "INTEGRATION +" << elapsed << "ms " << message << std::endl;
+        };
+        solver_options.diagnostic=integration_log;
         solver_options.progress=[&](const powerfile::Progress& p) {
             if (p.phase==powerfile::Phase::Encoding &&
-                p.message.find("Block 1: k=")==0) solver_result_reported=true;
+                p.message.find("Block 1: k=")==0) {
+                solver_result_reported=true;
+                integration_log("progress: " + p.message);
+            }
         };
+        std::cerr << "INTEGRATION source_bytes=" << fs::file_size(solver_source) << std::endl;
         std::cerr << "STAGE 8: before solver-enabled encode_file" << std::endl;
         powerfile::encode_file(solver_source,solver_archive,solver_options);
+        integration_log("after encode_file archive_bytes=" +
+            std::to_string(fs::file_size(solver_archive)));
         std::cerr << "STAGE 9: after solver-enabled encode_file" << std::endl;
         require(solver_result_reported,"solver-enabled encode must report its block result");
         std::cerr << "STAGE 10: before solver-enabled decode_file" << std::endl;
-        powerfile::decode_file(solver_archive,solver_decoded);
+        powerfile::Options decode_options;
+        decode_options.diagnostic=integration_log;
+        powerfile::decode_file(solver_archive,solver_decoded,decode_options);
+        integration_log("after external decode_file");
         std::cerr << "STAGE 11: after solver-enabled decode_file" << std::endl;
         require(read_bytes(solver_source)==read_bytes(solver_decoded),
                 "solver-enabled 2 MiB integration round-trip mismatch");
