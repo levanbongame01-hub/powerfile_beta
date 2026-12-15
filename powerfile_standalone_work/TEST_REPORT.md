@@ -109,3 +109,13 @@
 - **Not yet tested:** no Windows/Linux per-division timing logs have been collected. No performance fix is claimed.
 - Next: run CI against the instrumentation source and inspect per-division logs; only then decide whether to replace the large Big Integer division with a mathematically equivalent exact bound check. Preserve archive validation and byte-for-byte round-trip.
 - Development-only; not Beta-ready.
+
+
+## Root cause confirmed — workflow 49551238876 (2026-12-15)
+
+- Windows and Linux Configure/Build/CTest both PASS. Windows CTest: 1/1 in **117.65 s**; Linux CTest: 1/1 in **0.53 s**.
+- Direct timing inside `pow_limited()` proves the Windows hotspot: `result > limit / factor` takes **58,742,485 µs (~58.74 s)** in internal decode and **58,409,337 µs (~58.41 s)** in external decode. The square-bound division takes about 2.7 ms; I/O and reconstruction are fast.
+- Linux performs the corresponding result-bound division in about 1.8 ms.
+- **Root cause CONFIRMED:** large arbitrary-precision integer division by the small factor in the result-bound check. This is measured evidence, not a hypothesis.
+- Exact optimization planned: use bit-length lower-bound checks, then exact Big Integer multiplication/comparison only when needed. Preserve all overflow/bound semantics, archive validation and byte-for-byte round-trip; do not use floating point or remove fixtures.
+- Fix and post-fix CI are **not yet implemented/verified**. Development-only; not Beta-ready.
