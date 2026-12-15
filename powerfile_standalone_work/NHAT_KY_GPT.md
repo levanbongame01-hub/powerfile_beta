@@ -2077,3 +2077,51 @@ Các điểm này phải được mô tả đầy đủ trong SPEC trước khi 
 - **BƯỚC TIẾP THEO:** Hoàn thiện các chi tiết còn mở tại mục 32.1 trong SPEC; tiếp tục hỏi người dùng xác nhận từng quyết định mới và ghi vào cả nhật ký GPT lẫn Issue #1.
 
 ---
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Chốt byte layout Header và quy tắc Padding/EOF)
+
+## 33. Người dùng ủy quyền chốt các chi tiết định dạng còn mở
+
+Người dùng yêu cầu hoàn thiện ba phần: (1) bố trí chính xác 32 byte Header, (2) cách lưu hai đơn vị 16 bit Padding, (3) xử lý tệp rỗng và xác định số block; đồng thời ủy quyền cho ChatGPT tự chọn cách triển khai miễn parser không đọc nhầm.
+
+### 33.1. Quyết định thiết kế được chốt
+
+**Header 32 byte, tất cả số nguyên Big-endian:**
+
+| Offset | Độ dài | Trường | Giá trị/quy tắc |
+|---:|---:|---|---|
+| 0 | 4 | Magic | ASCII PWFL |
+| 4 | 2 | Version | uint16 = 1 |
+| 6 | 2 | Flags | uint16 = 0 |
+| 8 | 8 | OriginalBitLength | uint64 |
+| 16 | 8 | BlockCount | uint64 |
+| 24 | 2 | PaddingWordHigh | uint16 |
+| 26 | 2 | PaddingWordLow | uint16 |
+| 28 | 4 | Reserved | uint32 = 0 |
+
+**Padding:** Hai word 16 bit được lưu liền nhau tại byte 24–27 theo Big-endian; giá trị 32 bit là (PaddingWordHigh << 16) | PaddingWordLow. Padding chỉ áp dụng cho block cuối. Với B = 2^24 và r = OriginalBitLength mod B: padding bằng 0 nếu tệp rỗng hoặc r=0; ngược lại bằng B-r. Parser phải tự tính lại và kiểm tra khớp.
+
+**Số block:** Tính bằng phép chia nguyên an toàn tràn: q=L/B, r=L%B, BlockCount=q+(r!=0). L được giới hạn uint64; đầu vào vượt giới hạn phải từ chối.
+
+**Tệp rỗng:** L=0, BlockCount=0, Padding=0; file chỉ gồm Header 32 byte, không có payload. Payload xuất hiện khi BlockCount=0 là lỗi.
+
+**Block rỗng / N=0:** Đoạn block có 0 bản ghi. Với block không cuối, separator zero 64 bit xuất hiện ngay tại đầu đoạn; với block cuối, EOF xuất hiện ngay tại đầu đoạn. Parser đọc theo đúng BlockCount, yêu cầu đúng BlockCount-1 separator, không có separator sau block cuối và không chấp nhận record bị cắt hoặc dữ liệu thừa. Cách này xử lý được block rỗng ở đầu, giữa, cuối và nhiều block rỗng liên tiếp.
+
+### 33.2. Quy tắc kiểm tra parser
+
+- Từ chối magic/version sai, flags/reserved khác 0, Header thiếu hoặc trường block count/padding không khớp.
+- Với mỗi block không cuối, đọc record 8 byte đến separator; EOF sớm hoặc record thiếu byte là lỗi.
+- Block cuối đọc record đến EOF; separator trong block cuối là lỗi.
+- Tệp rỗng phải kết thúc ngay sau Header.
+- Tổng số bit sau giải mã phải khớp OriginalBitLength; chỉ bỏ đúng padding của block cuối.
+
+### 33.3. Trạng thái công việc
+
+- **ĐÃ THỰC HIỆN:** Chốt thiết kế ở cấp đặc tả; cập nhật SPEC.md bằng mục 11; nối mục 33 vào NHAT_KY_GPT.md.
+- **CHƯA THỰC HIỆN:** Chưa sửa parser/writer hoặc mã nguồn ứng dụng.
+- **CHƯA KIỂM THỬ:** Chưa build, chưa chạy parser test, chưa chạy round-trip. Các quy tắc kiểm tra ở trên là yêu cầu kiểm thử tiếp theo, không phải kết quả test đã chạy.
+- **BƯỚC TIẾP THEO:** Kiểm tra lại SPEC, journal và Issue #1 sau khi đồng bộ; sau đó mới chuyển sang thiết kế/triển khai parser-writer khi quy trình dự án cho phép.
+
