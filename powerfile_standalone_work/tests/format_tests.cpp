@@ -54,7 +54,7 @@ int main() {
                 "v1 magic mismatch");
 
         // Corrupt the final block by adding a 1-bit into the declared zero-padding tail.
-        const auto partial_src=root/"src-4";
+        bool rejected=false;
         const auto corrupt_padding=root/"corrupt-padding.pwf";
         fs::copy_file(root/"enc-4.pwf",corrupt_padding);
         {
@@ -70,7 +70,7 @@ int main() {
         // Existing destination must never be truncated/overwritten.
         const auto src=root/"src-protect"; const auto dst=root/"existing";
         write_bytes(src,{1,2,3}); write_bytes(dst,{9,8,7});
-        bool rejected=false;
+        rejected=false;
         try { powerfile::encode_file(src,dst); } catch(...) { rejected=true; }
         require(rejected,"existing destination should be rejected");
         require(read_bytes(dst)==std::vector<unsigned char>({9,8,7}),"existing destination was modified");
@@ -84,7 +84,7 @@ int main() {
         require(!fs::exists(badout),"failed decode must not publish output");
 
         fs::remove_all(root);
-        std::cout<<"PASS: "<<cases.size()<<" round-trip cases plus output-safety and truncated-header checks\n";
+        std::cout<<"PASS: "<<cases.size()<<" round-trip cases plus padding, output-safety and truncated-header checks\n";
         return 0;
     } catch(const std::exception& e) {
         fs::remove_all(root);
