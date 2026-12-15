@@ -1922,3 +1922,43 @@ Vì vậy:
 6. Cuối mỗi phiên, cập nhật kết quả, tệp đã thay đổi, lệnh và môi trường kiểm thử, lỗi còn tồn tại và bước tiếp theo cụ thể.
 
 Quy tắc này áp dụng cho mọi phiên ChatGPT tiếp tục dự án PowerFile.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Thiết lập sao lưu GitHub Issues + main)
+
+## 30. Quyết định của người dùng: lưu tiến trình song song ở Issues và file main
+
+Người dùng yêu cầu lưu toàn bộ tiến trình PowerFile ở cả hai nơi:
+- GitHub Issue dùng làm nhật ký tiến trình/sao lưu theo từng phiên.
+- `powerfile_standalone_work/NHAT_KY_GPT.md` trên nhánh `main` tiếp tục được giữ làm bản nhật ký chính đầy đủ.
+- Mọi thay đổi hoặc bổ sung nội dung nhật ký trong Issue phải được phản chiếu vào file trên `main`; không để hai nơi mất đồng bộ.
+
+## 30.1. ĐÃ THỰC HIỆN — tạo Issue và sao lưu lịch sử hiện có
+
+- Repository: `levanbongame01-hub/powerfile_beta`.
+- Đã tìm kiếm Issue đang mở có cùng mục đích; không tìm thấy Issue trùng.
+- Đã tạo Issue **#1 — POWERFILE — NHẬT KÝ PHÁT TRIỂN GPT**.
+- URL: https://github.com/levanbongame01-hub/powerfile_beta/issues/1
+- Đã sao chép nguyên văn toàn bộ nội dung file `NHAT_KY_GPT.md` lúc khởi tạo (87.566 ký tự) lên Issue thành 4 comment liên tiếp, theo thứ tự phần 1/4 đến 4/4.
+- ID comment: `7730630561`, `7730631481`, `7730632407`, `7730633259`.
+- Nội dung Issue nêu rõ vai trò của SPEC, file nhật ký trên main và quy tắc đồng bộ.
+
+## 30.2. Quy trình đồng bộ áp dụng từ nay
+
+1. Đầu mỗi phiên PowerFile: đọc SPEC.md trước, sau đó đọc toàn bộ NHAT_KY_GPT.md trên main.
+2. Khi kết thúc một phiên hoặc có thay đổi quan trọng: ghi mục nhật ký mới vào file main, commit lên main, sau đó đăng cùng nội dung lên Issue #1.
+3. Nếu trong Issue có chỉnh sửa hoặc bổ sung nội dung nhật ký, khi xử lý cập nhật đó phải phản chiếu vào file main; giữ nguyên lịch sử và ghi rõ nguồn/ngày thay đổi.
+4. Nếu phát hiện hai nơi lệch nhau, đối chiếu theo nội dung và commit, không tự ý bỏ mất lịch sử; ghi nhận việc hòa giải trong cả hai nơi.
+5. Sau mỗi lần đồng bộ, xác minh lại file main và Issue comment đã được ghi thành công.
+
+**Giới hạn kỹ thuật cần nói rõ:** Hiện tại chưa thiết lập webhook hay tiến trình nền tự động theo dõi mọi chỉnh sửa Issue theo thời gian thực. Vì vậy, đồng bộ được thực hiện như một bước bắt buộc trong mỗi lần làm việc/cập nhật dự án qua ChatGPT; không được tuyên bố rằng thay đổi trực tiếp trên GitHub Issue sẽ tự động đẩy sang main ngay lập tức khi chưa có automation riêng.
+
+## 30.3. Trạng thái
+
+- Issue #1: **ĐÃ TẠO**.
+- Bản sao lưu lịch sử khởi tạo trên Issue: **ĐÃ ĐĂNG — 4 PHẦN**.
+- File nhật ký main: **GIỮ NGUYÊN VÀ TIẾP TỤC LÀ BẢN CHÍNH**.
+- Đồng bộ tự động thời gian thực: **CHƯA THIẾT LẬP**.
+- Bước tiếp theo: tiếp tục mọi thay đổi PowerFile theo quy trình đọc SPEC → đọc nhật ký → thực hiện → cập nhật cả main và Issue #1.
