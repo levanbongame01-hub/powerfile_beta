@@ -1,0 +1,350 @@
+# SPEC.md --- Đặc tả phần mềm xử lý và chuyển đổi định dạng tập tin
+
+> **Trạng thái:** Bản đặc tả đang xây dựng --- chưa hoàn tất, chưa phải
+> thiết kế triển khai cuối cùng.\
+> **Phạm vi:** Đây là một dự án phần mềm độc lập, hoàn toàn tách biệt
+> với Nexus Monitor.\
+> **Nguyên tắc làm việc:** Chỉ ghi nhận yêu cầu đã được người dùng nêu
+> hoặc xác nhận. Các điểm chưa xác nhận được đánh dấu rõ, không tự ý
+> chốt.
+
+------------------------------------------------------------------------
+
+## 1. Mục tiêu dự án
+
+Xây dựng phần mềm xử lý tập tin theo từng khối bit, chuyển mỗi khối
+thành số nguyên chính xác, phân rã số nguyên đó thành tổng các lũy thừa,
+rồi lưu các cặp cơ số--số mũ trong một định dạng nhị phân mới.
+
+Định dạng mới phải hỗ trợ giải mã ngược để khôi phục chính xác tập tin
+nguồn, từng bit một.
+
+Phần mềm phải ưu tiên tốc độ xử lý cao nhất có thể trên phần cứng thực
+tế, đồng thời giữ nguyên tính chính xác toán học và khả năng khôi phục
+dữ liệu.
+
+## 2. Phạm vi xử lý tập tin nguồn
+
+### 2.1. Đọc dữ liệu
+
+-   Đọc chính xác số bit của tập tin nguồn.
+-   Không được giả định rằng kích thước tập tin luôn là bội số của một
+    byte hoặc một khối xử lý.
+-   Phải bảo toàn thứ tự bit của dữ liệu nguồn.
+-   Không được làm mất hoặc tự ý thêm dữ liệu ngoài quy tắc padding được
+    mô tả dưới đây.
+
+### 2.2. Chia khối
+
+-   Chia dữ liệu thành các khối có kích thước cố định `2^24` bit.
+-   Kích thước mỗi khối đầy đủ là `16,777,216` bit, tương đương
+    `2,097,152` byte (2 MiB).
+-   Mỗi khối được xử lý độc lập về mặt tính toán.
+-   Khối cuối có thể không đủ `2^24` bit.
+
+### 2.3. Khối cuối và padding
+
+Nếu khối cuối thiếu bit để đủ `2^24` bit:
+
+-   Thêm các bit `0` vào phía sau dữ liệu cuối cùng của khối.
+-   Ghi nhận số bit `0` đã thêm trong một dãy phụ có độ dài **16 bit**,
+    theo yêu cầu hiện tại.
+-   Khi giải mã, dùng thông tin padding và số bit gốc để loại bỏ đúng
+    phần bit được thêm, không làm thay đổi dữ liệu nguồn.
+
+**Điểm chưa giải quyết:** Trường 16 bit chỉ biểu diễn được các giá trị
+từ 0 đến 65,535, trong khi số bit padding của một khối `2^24` bit về lý
+thuyết có thể lớn hơn. Không tự ý đổi trường này thành 24 bit. Cần người
+dùng quyết định cách xử lý giới hạn biểu diễn và vị trí/định dạng lưu
+dãy phụ 16 bit.
+
+## 3. Chuyển đổi khối thành số nguyên
+
+-   Mỗi khối `2^24` bit được chuyển thành một số nguyên thập phân chính
+    xác.
+-   Phải sử dụng kiểu số nguyên độ chính xác tùy ý (Big Integer hoặc
+    tương đương).
+-   Không dùng số thực dấu phẩy động để biểu diễn hoặc quyết định giá
+    trị số nguyên.
+-   Phải bảo đảm không mất bit, không tràn số và không làm tròn.
+
+**Điểm chưa xác nhận:** Quy ước thứ tự bit khi chuyển chuỗi bit thành số
+nguyên (ví dụ MSB-first hay quy ước khác) chưa được người dùng chốt.
+Không được coi đề xuất trước đó là quyết định cuối cùng.
+
+## 4. Thuật toán phân rã số nguyên thành tổng lũy thừa
+
+Với mỗi khối, gọi số nguyên chính xác thu được là `N`.
+
+### 4.1. Mục tiêu tối ưu số lượng số hạng
+
+Với số nguyên không âm `N` của một khối, tìm các cặp `(x_i, y_i)` sao cho:
+
+\[
+N = \sum_{i=1}^{k} x_i^{y_i}
+\]
+
+Mục tiêu ưu tiên số một là:
+
+\[
+\boxed{k_{\min}=\min\left\{k : N=\sum_{i=1}^{k}x_i^{y_i}\right\}}
+\]
+
+Nói cách khác, phải tìm dãy có **ít số hạng nhất**, không phải chỉ chọn lũy thừa lớn nhất tại mỗi bước. Giảm `k` trực tiếp làm giảm số bản ghi 64 bit và dung lượng dữ liệu mã hóa.
+
+Các nguyên tắc bắt buộc:
+
+- Mọi số hạng phải có giá trị dương; số hạng 0 không được đưa vào tổng tối thiểu.
+- Tổng phải bằng chính xác `N`, không làm tròn và không dùng số thực dấu phẩy động để quyết định.
+- Không giới hạn cơ số ở 2.
+- Không được xem greedy/lấy lũy thừa lớn nhất rồi trừ phần dư là thuật toán tối ưu toàn cục.
+- Chỉ được công bố `k_min` khi thuật toán đã chứng minh không tồn tại biểu diễn với ít số hạng hơn.
+- Nếu hết thời gian hoặc hết ngân sách tìm kiếm mà chưa chứng minh được, phải báo rõ `best-found`/chưa chứng minh tối ưu; không được gắn nhãn `optimal`.
+
+### 4.2. Miền cơ số, số mũ và quy tắc biên
+
+- `x` và `y` là số nguyên không dấu 32 bit, miền inclusive `0..2^32-1`.
+- Với `x > 0`, `x^0 = 1`.
+- Với `y > 0`, `0^y = 0`; số hạng có giá trị 0 bị loại khỏi tổng.
+- Không sử dụng `0^0`; bản ghi `(0,0)` không hợp lệ.
+- Số hạng có giá trị 1 dùng cặp chuẩn `(1,1)`. Không dùng `(x,0)` làm cách mã hóa chuẩn cho số hạng 1.
+- Cặp `(1,1)` mã hóa thành `0x0000000100000001`, không trùng dấu phân cách 64 bit toàn 0.
+- Nếu `N=0`, tổng tối thiểu có `k=0` số hạng; khối được biểu diễn bằng đoạn không có bản ghi số hạng. Quy tắc này cần được phối hợp với định dạng khối/metadata trước khi khóa định dạng.
+
+### 4.3. Các hệ quả toán học và thứ tự tìm kiếm
+
+- Nếu `1 <= N <= 2^32-1`, luôn tồn tại biểu diễn một số hạng `N = N^1`, do đó `k_min=1` đã được chứng minh.
+- Với `N > 2^32-1`, lời giải một số hạng chỉ tồn tại nếu `N` là một lũy thừa hợp lệ `x^y` trong miền đã quy định. Phải kiểm tra bằng số học nguyên chính xác.
+- Nếu không có lời giải một số hạng, bài toán tiếp theo là tìm lời giải hai số hạng; sau đó tăng `k` theo phương pháp tìm kiếm có chứng minh hoặc dùng thuật toán tối ưu tổ hợp có cận hợp lệ.
+- Tập ứng viên có thể rất lớn. Cần nghiên cứu sinh ứng viên, căn nguyên, cận toán học, Branch and Bound, tìm kiếm có giới hạn và song song hóa. Mọi cắt tỉa phải có chứng minh rằng không loại mất lời giải tối ưu.
+- Có thể cung cấp hai chế độ riêng: (a) `optimal-proven`, chỉ trả kết quả tối ưu khi có chứng minh; (b) `best-found`, trả lời giải chính xác tốt nhất tìm được trong ngân sách thời gian nhưng đánh dấu chưa chứng minh tối ưu.
+- Không được âm thầm chuyển từ chế độ tối ưu sang heuristic.
+
+### 4.4. Trạng thái triển khai hiện tại
+
+Bản nâng cấp MVP hiện tại mới thực hiện được:
+
+- Trường hợp `1 <= N <= 2^32-1`: ghi đúng một số hạng `(N,1)`, là tối ưu đã chứng minh.
+- Trường hợp `N=0`: ghi không có số hạng.
+- Trường hợp `N > 2^32-1`: dùng khai triển nhị phân chính xác làm phương án dự phòng; phương án này bảo đảm tổng đúng nhưng **không bảo đảm số lượng số hạng nhỏ nhất**.
+- Bộ giải mã đã được mở rộng để tính lũy thừa tổng quát trong miền trường 32 bit, thay vì chỉ chấp nhận các bản ghi dạng `2^k` và `1^1`.
+
+Vì vậy, bộ tìm kiếm `k_min` tổng quát vẫn là phần việc cốt lõi chưa hoàn thành. Không được coi MVP hiện tại là bộ nén tối ưu hoặc định dạng sản phẩm cuối cùng.
+
+## 5. Định dạng lưu trữ nhị phân mới
+
+### 5.1. Bản ghi số hạng 64 bit
+
+Mỗi số hạng lũy thừa được lưu bằng đúng 64 bit:
+
+  Vị trí trong bản ghi         Độ dài Nội dung
+  ---------------------- ------------ --------------------------
+  32 bit đầu                   32 bit Cơ số `x`
+  32 bit sau                   32 bit Số mũ `y`
+  **Tổng**                 **64 bit** **Một cặp cơ số--số mũ**
+
+Các cặp được ghi tuần tự theo thứ tự thuật toán tìm được.
+
+### 5.2. Dấu phân cách giữa các khối
+
+Người dùng đã xác nhận:
+
+-   Giữa hai khối `2^24` bit liên tiếp, ghi một vùng phân cách dài đúng
+    64 bit.
+-   Toàn bộ 64 bit của vùng phân cách đều bằng `0`
+    (`0x0000000000000000`).
+-   Mục đích là phân biệt ranh giới giữa các khối.
+
+Vì vậy, một giá trị bản ghi 64 bit bằng 0 được dành riêng làm dấu phân
+cách; không được dùng nó làm bản ghi số hạng hợp lệ.
+
+Để điều kiện này đúng, miền cơ số/số mũ hợp lệ phải được xác định sao
+cho không có cặp hợp lệ nào mã hóa thành 64 bit toàn 0.
+
+### 5.3. Sơ đồ cấu trúc tổng quát
+
+``` text
+[Khối 1: bản ghi 64 bit][bản ghi 64 bit]...
+[64 bit toàn 0 — dấu phân cách]
+[Khối 2: bản ghi 64 bit][bản ghi 64 bit]...
+[64 bit toàn 0 — dấu phân cách]
+[Khối 3: bản ghi 64 bit]...
+[EOF]
+```
+
+Dấu phân cách được yêu cầu **giữa các khối**. Cách biểu diễn khối cuối
+tại EOF và cách biểu diễn một khối không có số hạng cần được quy định
+đầy đủ trong phần định dạng cuối cùng.
+
+### 5.4. Các chi tiết định dạng còn mở
+
+-   Thứ tự byte (endianness) khi ghi từng bản ghi 64 bit chưa được xác
+    nhận.
+-   Cách xác định số lượng khối và số bit gốc cần được chốt.
+-   Vị trí, cách đóng gói và cách liên kết dãy phụ padding 16 bit chưa
+    được chốt.
+-   Cần quy định rõ trường hợp khối có giá trị `N = 0`, vì khối này
+    không có số hạng lũy thừa dương để ghi.
+-   Cần quy định cách phân biệt khối rỗng/khối 0 với trường hợp EOF và
+    dấu phân cách.
+
+## 6. Quy trình giải mã và khôi phục tập tin
+
+Mục tiêu bắt buộc là giải mã ngược và khôi phục chính xác dữ liệu nguồn.
+
+Quy trình logic dự kiến:
+
+1.  Đọc định dạng nhị phân mới theo từng bản ghi 64 bit.
+2.  Nhận diện dấu phân cách 64 bit toàn 0 để xác định ranh giới khối.
+3.  Với mỗi bản ghi số hạng, tách 32 bit cơ số và 32 bit số mũ.
+4.  Tính chính xác từng lũy thừa `x^y`.
+5.  Cộng tất cả số hạng trong cùng khối để khôi phục số nguyên `N` của
+    khối.
+6.  Chuyển `N` về đúng `2^24` bit theo quy ước thứ tự bit đã được xác
+    nhận.
+7.  Với khối cuối, sử dụng thông tin số bit gốc/padding để loại bỏ chính
+    xác các bit 0 đã thêm.
+8.  Ghép các khối theo đúng thứ tự để tạo lại tập tin nguồn.
+
+Điều kiện kiểm chứng:
+
+-   Tổng các lũy thừa của mỗi khối phải bằng chính xác số nguyên của
+    khối.
+-   Số bit sau giải mã phải đúng bằng số bit ban đầu.
+-   Nội dung tập tin sau giải mã phải trùng khớp từng bit với tập tin
+    nguồn.
+
+## 7. Yêu cầu tối ưu toán học và cấp phần cứng
+
+Đây là yêu cầu xuyên suốt toàn bộ phần mềm: áp dụng toán học, thuật toán
+số học và các kỹ thuật tối ưu cấp phần cứng để đạt tốc độ xử lý nhanh
+nhất có thể trên phần cứng thực tế, nhưng không được đánh đổi tính chính
+xác.
+
+### 7.1. Tối ưu thuật toán toán học
+
+-   Nghiên cứu và lựa chọn thuật toán Big Integer phù hợp cho phép nhân,
+    chia, so sánh và trừ số nguyên lớn.
+-   Dùng thuật toán lũy thừa nhanh như exponentiation by squaring, với
+    kiểm tra giới hạn để tránh tính toán thừa hoặc tràn.
+-   Tối ưu tìm kiếm cơ số và số mũ trong miền cho phép.
+-   Tránh tính lại các lũy thừa đã có; cân nhắc bảng tra cứu hoặc bộ nhớ
+    đệm khi hiệu quả thực tế chứng minh được lợi ích.
+-   Tận dụng các cận toán học để loại bỏ sớm những ứng viên chắc chắn
+    không thể là lũy thừa phù hợp.
+-   Nghiên cứu chiến lược phân rã nhằm giảm thời gian tìm kiếm và số
+    lượng bản ghi, nhưng phải giữ đúng quy tắc phân rã đã được người
+    dùng xác nhận.
+-   Không dùng phép tính gần đúng để quyết định một lũy thừa có vượt quá
+    phần dư hay không.
+
+### 7.2. Tối ưu CPU
+
+-   Tận dụng đa lõi CPU bằng cách xử lý các khối độc lập song song khi
+    phù hợp.
+-   Khảo sát SIMD và các tập lệnh tăng tốc phép toán số nguyên nếu chúng
+    thực sự có lợi cho cấu trúc phép toán.
+-   Tối ưu cache L1/L2/L3, căn chỉnh dữ liệu và tính cục bộ bộ nhớ.
+-   Giảm cấp phát bộ nhớ động lặp lại và giảm sao chép dữ liệu không cần
+    thiết.
+-   Tối ưu phân chia công việc giữa các luồng, tránh tranh chấp tài
+    nguyên và chi phí đồng bộ quá lớn.
+-   Có thể dùng các đường mã chuyên biệt theo tập lệnh CPU, nhưng phải
+    có phương án dự phòng tương thích.
+
+### 7.3. Tối ưu bộ nhớ và I/O
+
+-   Đọc/ghi theo khối và dùng bộ đệm phù hợp.
+-   Nghiên cứu memory mapping khi có lợi.
+-   Giảm số lần truy cập RAM và số lần sao chép giữa các vùng nhớ.
+-   Tổ chức dữ liệu để thuận lợi cho truy cập tuần tự và cache.
+-   Tách hợp lý các giai đoạn đọc, tính toán, mã hóa và ghi để có thể
+    triển khai pipeline.
+
+### 7.4. Song song và pipeline
+
+-   Các khối có thể được phân công cho nhiều lõi xử lý độc lập.
+-   Có cơ chế cân bằng tải vì độ khó phân rã giữa các khối có thể khác
+    nhau.
+-   Có thể chồng lấp đọc khối tiếp theo, tính toán khối hiện tại và ghi
+    kết quả khối trước đó.
+-   Phải kiểm soát mức sử dụng RAM và số luồng; không tạo quá nhiều tác
+    vụ khiến hiệu năng giảm.
+
+### 7.5. Nguyên tắc an toàn số học
+
+-   Không dùng floating point để quyết định kết quả số nguyên.
+-   Không chấp nhận tràn số, mất bit hoặc làm tròn.
+-   Mọi tối ưu phải cho kết quả chính xác tương đương thuật toán tham
+    chiếu.
+-   Các phép tính phải kiểm tra giới hạn trước khi ghi vào trường 32
+    bit.
+-   Có kiểm thử đối chiếu giữa đường mã tối ưu và đường mã tham chiếu.
+
+### 7.6. Đo lường và benchmark
+
+-   Đo thời gian xử lý từng khối và toàn bộ tập tin.
+-   Đo số phép thử cơ số/số mũ và số lượng số hạng tạo ra.
+-   Đo tốc độ đọc/ghi, mức dùng CPU, RAM và băng thông bộ nhớ.
+-   So sánh các thuật toán, cấu hình luồng và phương án tối ưu trên phần
+    cứng thực.
+-   Chỉ giữ tối ưu có lợi ích được benchmark xác nhận; tránh tối ưu giả
+    định làm tăng độ phức tạp mà không tăng tốc.
+
+## 8. Kiểm thử và xác minh
+
+Các nhóm kiểm thử cần có:
+
+-   Tập tin rỗng.
+-   Tập tin có kích thước nhỏ hơn một khối.
+-   Tập tin đúng bằng một khối.
+-   Tập tin có nhiều khối đầy đủ.
+-   Tập tin có khối cuối thiếu bit ở nhiều mức khác nhau.
+-   Dữ liệu toàn bit 0, toàn bit 1 và dữ liệu mẫu ngẫu nhiên.
+-   Các trường hợp số nguyên khối bằng 0 và các giá trị biên của miền cơ
+    số/số mũ.
+-   Kiểm tra dấu phân cách không bị nhầm với bản ghi số hạng.
+-   Kiểm tra khôi phục round-trip: nguồn → định dạng mới → nguồn phải
+    trùng khớp từng bit.
+-   Kiểm tra kết quả khi xử lý song song phải giống hệt xử lý tuần tự.
+
+## 9. Các quyết định chưa được chốt
+
+1. Quy ước thứ tự bit khi chuyển khối thành số nguyên (MVP hiện tạm dùng MSB-first).
+2. Cách lưu số bit gốc và dãy phụ padding 16 bit; trường 16 bit không đủ biểu diễn mọi mức padding có thể có.
+3. Cách biểu diễn khối 0, khối cuối và metadata trong định dạng ổn định (MVP hiện dùng header 32 byte và đoạn khối rỗng cho `N=0`).
+4. Thứ tự byte (endianness) của bản ghi 64 bit (MVP hiện tạm dùng big-endian).
+5. Hệ điều hành mục tiêu, ngôn ngữ lập trình cuối cùng, kiến trúc phần mềm và giao diện người dùng.
+6. Thuật toán tổng quát có thể chứng minh `k_min` với hiệu năng chấp nhận được; đây là hạng mục nghiên cứu/phát triển trọng yếu, chưa được giải quyết bởi MVP.
+
+Các quy tắc miền cơ số/số mũ, cặp chuẩn `(1,1)`, loại `0^0`, mục tiêu tối thiểu hóa `k` và dấu phân cách 64 bit toàn 0 đã được xác nhận; không còn là câu hỏi mở.
+
+## 10. Quy tắc quản lý đặc tả
+
+-   Đây là SPEC.md của dự án xử lý và chuyển đổi định dạng tập tin,
+    không phải Nexus Monitor.
+-   Tiếp tục bổ sung yêu cầu theo mô tả và xác nhận của người dùng.
+-   Không tự ý thay thế yêu cầu 16 bit padding, kích thước bản ghi 64
+    bit, cấu trúc cơ số/số mũ hoặc dấu phân cách 64 bit toàn 0.
+-   Phân biệt rõ nội dung đã xác nhận với nội dung đang chờ quyết định.
+-   Chỉ bắt đầu thiết kế triển khai/lập trình sau khi người dùng xác
+    nhận đặc tả đã hoàn chỉnh.
+
+
+## Bổ sung đã xác nhận — miền cơ số/số mũ và số hạng bằng 1
+
+- Cơ số và số mũ đều là số nguyên không dấu từ `0` đến `2^32 - 1`, bao gồm cả hai đầu mút.
+- `x^0 = 1` khi `x > 0`; `0^y = 0` khi `y > 0`; không sử dụng `0^0`.
+- Số hạng có giá trị 1 dùng cặp chuẩn `(1,1)`, tạo bản ghi 64 bit khác 0 nên không xung đột dấu phân cách 64 bit toàn 0.
+- Số hạng bằng 0 không có ích trong tổng tối thiểu và nên được loại khỏi lời giải.
+- Mục tiêu là tối thiểu hóa toàn cục số lượng số hạng; chọn tham lam lũy thừa lớn nhất không bảo đảm tối ưu toàn cục.
+- Cần quy định riêng cách biểu diễn khối có giá trị 0.
+
+
+## Nhật ký cập nhật 2026-12-15
+
+- Thay yêu cầu phân rã tham lam bằng mục tiêu chính thức `min k` trên tổng các lũy thừa.
+- Bổ sung điều kiện chứng minh tối ưu và phân biệt `optimal-proven` với `best-found`.
+- Ghi nhận hệ quả `N <= 2^32-1` (với `N>0`) luôn có lời giải tối ưu một số hạng `N^1`.
+- Ghi nhận giới hạn hiện tại của MVP: các khối lớn hơn miền 32 bit vẫn dùng khai triển nhị phân chính xác, chưa tối thiểu hóa số hạng.
+- Mở rộng bộ giải mã để cộng lũy thừa tổng quát, xử lý `x^0` khi `x>0`, từ chối `0^0` và không chấp nhận số hạng bằng 0.
