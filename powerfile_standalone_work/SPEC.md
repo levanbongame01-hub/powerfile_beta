@@ -653,3 +653,16 @@ Mỗi block phải báo cáo rõ một trong các trạng thái:
 - **ĐÃ XÁC NHẬN VỀ YÊU CẦU:** Tìm kiếm tối ưu theo thời gian; mặc định 5 giây; người dùng có thể tùy chỉnh.
 - **CHƯA THỰC HIỆN:** Chưa xây dựng bộ điều phối anytime, checkpoint/resume, bộ chọn thời gian trên GUI hoặc cơ chế dừng thời gian.
 - **CHƯA KIỂM THỬ:** Chưa benchmark chất lượng k theo các ngân sách 5/10/30 giây trên dữ liệu thực tế.
+
+
+### 15.6. Cập nhật triển khai solver ban đầu — 15-12-2026
+
+Đã tích hợp tranche solver thời gian giới hạn đầu tiên vào source:
+- Tệp mới: src/solver.hpp và src/solver.cpp.
+- Solver tạo danh sách cơ số ứng viên theo các lớp; logarithm chỉ xếp thứ tự/đề xuất ứng viên. Mỗi lũy thừa được kiểm tra bằng phép toán Big Integer chính xác.
+- Dùng multi-candidate beam nhỏ để giữ nhiều phần dư/nhánh có triển vọng; duy trì incumbent và số hạng tốt nhất.
+- Ngân sách thời gian được áp dụng riêng cho từng block; mặc định 5 giây. GUI Windows có trường nhập số giây/block; CLI có tham số tùy chọn.
+- Khi hết thời gian, phần dư chưa phân rã được ghi bằng khai triển nhị phân chính xác. Vì vậy solver tìm kiếm không được phép làm mất khả năng round-trip.
+- Trạng thái OPTIMAL_PROVEN hiện chỉ được xác nhận cho trường hợp k=0 hoặc k=1 có biểu diễn chính xác đã tìm thấy. Những trường hợp khác báo BEST_FOUND; chưa có chứng minh tổng quát cho k=2 hoặc k>=3.
+- Đây là solver heuristic ban đầu, không phải lời giải hoàn chỉnh của bài toán k_min. Cần tiếp tục cải thiện candidate engine, beam/backtracking, local improvement, MITM, proof ledger và các chứng minh/cận hợp lệ.
+- **CHƯA KIỂM THỬ ĐẦY ĐỦ:** Chờ CI mới nhất sau khi tích hợp solver; cần benchmark block 2^24 bit với ngân sách 5/10/30 giây và đo k, thời gian, RAM, kích thước archive.
