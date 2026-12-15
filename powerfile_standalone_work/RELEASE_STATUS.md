@@ -91,3 +91,12 @@
 - CI #103 for that source commit was cancelled. CI #109 was triggered by docs-only commits and is not evidence that the new source instrumentation passed.
 - No per-division Windows/Linux logs yet; cause remains suspected, not proven. No performance fix has been implemented or validated.
 - Preserve exact validation and round-trip. Release remains development-only / not Beta-ready.
+
+
+## Release status — root cause confirmed, optimization pending (2026-12-15)
+
+- Workflow 49551238876: Windows Configure/Build/CTest PASS (1/1, **117.65 s**); Linux PASS (1/1, **0.53 s**).
+- Direct micro-timing confirms `pow_limited()` result-bound Big Integer division `limit/factor` costs about **58.4–58.7 seconds per decode** on Windows; square-bound division is about 2.7 ms. Linux result-bound division is about 1.8 ms.
+- **Root cause confirmed:** arbitrary-precision division in `result > limit/factor`, not I/O, solver search, or block reconstruction.
+- Planned fix: exact bit-width precheck plus bounded exact multiplication/comparison, with no floating point and no format changes.
+- **Fix not yet implemented or post-fix tested.** Keep release development-only / not Beta-ready; all existing fixtures and round-trip checks must remain enabled.
