@@ -469,3 +469,22 @@ Parser phiên bản 1 phải kiểm tra tối thiểu:
 - Khi giải mã block cuối, chỉ loại đúng PaddingBits bit đã thêm; tổng số bit xuất ra phải bằng OriginalBitLength.
 
 Các lỗi trên phải làm quá trình giải mã dừng với thông báo định dạng không hợp lệ hoặc dữ liệu bị cắt; tuyệt đối không tự đoán ranh giới block, tự bỏ separator hoặc âm thầm sửa Header.
+
+
+### 11.7. Giới hạn kích thước tệp, phép tính an toàn và khôi phục tệp lớn
+
+Header phiên bản 1 dùng uint64 cho OriginalBitLength và BlockCount. OriginalBitLength được tính theo **bit**, không phải byte. Vì vậy:
+
+- Mọi phép chuyển đổi từ kích thước byte sang bit phải dùng phép nhân có kiểm tra: chỉ tính `L = FileSizeBytes * 8` khi `FileSizeBytes <= UINT64_MAX / 8`. Nếu vượt giới hạn, từ chối trước khi tạo Header; không wrap, không cắt cụt.
+- Với tệp nguồn thông thường có kích thước nguyên byte, giới hạn biểu diễn của uint64 bit là tối đa `floor((2^64 - 1) / 8) = 2^61 - 1` byte. Tệp 10 GB hoặc 10 GiB thấp hơn giới hạn này rất nhiều.
+- Tính BlockCount bằng thương và số dư như mục 11.4; không dùng phép cộng có nguy cơ tràn. Trước khi cấp phát, tính offset, tăng bộ đếm hoặc tính kích thước buffer, mọi phép toán số học phải được kiểm tra tràn.
+- Bộ mã hóa và giải mã phải làm việc theo luồng (streaming), từng block/buffer; không yêu cầu nạp toàn bộ tệp nguồn hoặc tệp mã hóa vào RAM. Dùng bộ đếm 64 bit cho số byte/bit đã đọc và ghi, kiểm tra mọi lần cộng dồn.
+- OriginalBitLength mô tả chính xác độ dài tệp nguồn trước khi chia block. Nó không mô tả kích thước tệp .pwf sau mã hóa. Kích thước .pwf được xác định bởi Header, các bản ghi và EOF; không được dùng kích thước .pwf để suy ra độ dài tệp gốc.
+- Khi giải mã, ghi nối tiếp các block theo thứ tự vào tệp đích tạm. Chỉ công bố hoàn tất sau khi đã đọc đúng BlockCount, xác minh độ dài đầu ra bằng chính xác OriginalBitLength, xử lý đúng padding cuối và hoàn tất kiểm tra dữ liệu. Không chuyển đổi độ dài sang kiểu 32 bit hoặc dùng API I/O có giới hạn 32 bit.
+- Với nguồn là tệp byte-aligned, số byte mong đợi sau giải mã là `OriginalBitLength / 8`; phải xác nhận `OriginalBitLength % 8 = 0` nếu định dạng/ứng dụng chỉ nhận tệp byte. Nếu phần mềm hỗ trợ nguồn có độ dài bit không nguyên byte, phải có quy ước đóng gói byte cuối rõ ràng; không tự ý làm tròn độ dài bit.
+
+**Ví dụ kiểm tra dung lượng:**
+- 10 GB thập phân = 10,000,000,000 byte = 80,000,000,000 bit. Với block 2^24 bit: 4,768 block đầy đủ và 1 block cuối có 6,234,112 bit; tổng 4,769 block; padding cuối 10,543,104 bit.
+- 10 GiB = 10,737,418,240 byte = 85,899,345,920 bit = đúng 5,120 block; padding bằng 0.
+
+Kích thước tệp lớn không làm tràn Header trong giới hạn uint64 nói trên. Mọi đầu vào vượt giới hạn phải bị từ chối an toàn trước khi bắt đầu mã hóa.
