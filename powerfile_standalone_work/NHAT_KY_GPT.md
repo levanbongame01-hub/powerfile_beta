@@ -164,3 +164,33 @@
 - Ghi cùng nội dung kỹ thuật vào `TEST_REPORT.md`, `RELEASE_STATUS.md` và GitHub Issue #1.
 - Sau khi cập nhật, đọc lại độc lập các tệp và bình luận Issue để xác nhận đồng bộ.
 - PowerFile vẫn ở trạng thái development build cho đến khi toàn bộ kiểm thử và các cổng phát hành còn lại hoàn tất.
+ 
+## 54. Xác nhận sửa Windows SegFault và mở điều tra thời gian CTest — 15-12-2026
+
+### 54.1. Kết quả workflow sau bản sửa
+
+- Workflow run: `49541737641`, run number 82, head SHA `53249fe280090886c9e9c6803a2c52918a98a666`.
+- **ĐÃ KIỂM THỬ — Windows:** Configure PASS; build Core, CLI, Win32 GUI và test executable PASS; CTest PASS. `powerfile_format_tests` hoàn tất trong 189.45 giây; 100% tests passed.
+- **ĐÃ KIỂM THỬ — Linux:** Configure PASS; Build PASS; CTest PASS. `powerfile_format_tests` hoàn tất trong 0.24 giây; 100% tests passed.
+- Đây là xác nhận CI đầu tiên cho bản sửa heap buffer ở `files_equal()`; lỗi Windows SegFault trước đó không còn tái hiện trong workflow này.
+- Workflow: https://github.com/levanbongame01-hub/powerfile_beta/actions/runs/49541737641
+
+### 54.2. Vấn đề hiệu năng cần điều tra tiếp
+
+- **ĐÃ QUAN SÁT:** Thời gian CTest Windows 189.45 giây cao hơn nhiều so với Linux 0.24 giây trong cùng workflow.
+- Test hiện có fixture dữ liệu ngẫu nhiên 131,071 byte, ngoài các fixture 2 MiB và solver integration. CTest đang dùng `--output-on-failure`, do đó log thành công không hiển thị marker STAGE/DIAG bên trong test; chưa biết fixture hoặc giai đoạn nào chiếm phần lớn 189 giây.
+- Chưa kết luận đây là lỗi hiệu năng của encoder/decoder hay khác biệt môi trường runner. Cần đo thời gian từng fixture và từng pha encode/decode/round-trip trên Windows trước khi tối ưu.
+- Không giảm/xóa fixture lớn chỉ để làm CI nhanh khi chưa đánh giá mất độ bao phủ kiểm thử.
+
+### 54.3. Trạng thái
+
+- **ĐÃ KIỂM THỬ:** Windows và Linux Configure/Build/CTest đều PASS trên workflow 82.
+- **ĐÃ THỰC HIỆN:** Bản sửa chuyển hai buffer đối chiếu 1 MiB từ stack sang heap đã được xác nhận qua CI.
+- **CHƯA KIỂM THỬ:** Benchmark solver 5/10/30 giây, GUI thủ công, installer và cài/gỡ trên Windows sạch.
+- **ĐỀ XUẤT / ĐANG ĐIỀU TRA:** Đo và giải thích chênh lệch CTest 189.45 giây Windows so với 0.24 giây Linux; tối ưu sau khi có số liệu.
+- PowerFile chưa được tuyên bố hoàn thành Beta.
+
+### 54.4. Đồng bộ
+
+- Ghi nhận kết quả workflow 82 và chênh lệch thời gian vào TEST_REPORT.md, RELEASE_STATUS.md và GitHub Issue #1.
+- Xác minh độc lập nội dung sau khi cập nhật.
