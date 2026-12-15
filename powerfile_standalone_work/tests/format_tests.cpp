@@ -4,6 +4,7 @@
 #include <iostream>
 #include <random>
 #include <vector>
+#include <iterator>
 #include <stdexcept>
 
 namespace fs=std::filesystem;
@@ -45,6 +46,26 @@ int main() {
             require(read_bytes(src)==read_bytes(dst),"round-trip byte mismatch");
             ++index;
         }
+
+        // Empty-file archive is exactly the fixed 32-byte v1 header.
+        const auto empty_archive=read_bytes(root/"enc-0.pwf");
+        require(empty_archive.size()==32,"empty archive must contain only the 32-byte header");
+        require(empty_archive[0]=='P' && empty_archive[1]=='W' && empty_archive[2]=='F' && empty_archive[3]=='L',
+                "v1 magic mismatch");
+
+        // Corrupt the final block by adding a 1-bit into the declared zero-padding tail.
+        const auto partial_src=root/"src-4";
+        const auto corrupt_padding=root/"corrupt-padding.pwf";
+        fs::copy_file(root/"enc-4.pwf",corrupt_padding);
+        {
+            std::ofstream append(corrupt_padding,std::ios::binary|std::ios::app);
+            const uint64_t record=(uint64_t(1)<<32)|1u; // canonical 1^1 term
+            for(int shift=56;shift>=0;shift-=8) append.put(static_cast<char>((record>>shift)&0xff));
+        }
+        rejected=false;
+        try { powerfile::decode_file(corrupt_padding,root/"corrupt-padding-out"); } catch(...) { rejected=true; }
+        require(rejected,"nonzero bits in the padding tail must be rejected");
+        require(!fs::exists(root/"corrupt-padding-out"),"invalid padding must not publish output");
 
         // Existing destination must never be truncated/overwritten.
         const auto src=root/"src-protect"; const auto dst=root/"existing";
