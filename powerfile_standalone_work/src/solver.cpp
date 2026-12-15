@@ -141,10 +141,25 @@ std::vector<Candidate> generate_candidates(const cpp_int& residual,
         if (candidate.value > smallest->value) *smallest = std::move(candidate);
     };
 
+    // Rank candidates by logarithmic distance to the residual. This is
+    // ordering only: no candidate is discarded on a floating-point estimate.
+    std::vector<std::pair<long double, uint32_t>> ranked_bases;
+    ranked_bases.reserve(bases.size());
     for (uint32_t base : bases) {
-        if (expired(deadline, cancel)) { stopped = true; break; }
-        const long double y_real = log_n / std::log2(static_cast<long double>(base));
+        const long double log_base = std::log2(static_cast<long double>(base));
+        const long double y_real = log_n / log_base;
         if (y_real < 2.0L || y_real > static_cast<long double>(kMaxBase)) continue;
+        const long double exponent_floor = std::floor(y_real);
+        const long double gap = log_n - exponent_floor * log_base;
+        ranked_bases.emplace_back(gap, base);
+    }
+    std::sort(ranked_bases.begin(), ranked_bases.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    for (const auto& ranked : ranked_bases) {
+        if (expired(deadline, cancel)) { stopped = true; break; }
+        const uint32_t base = ranked.second;
+        const long double y_real = log_n / std::log2(static_cast<long double>(base));
         uint32_t exponent = static_cast<uint32_t>(std::floor(y_real));
         cpp_int power;
         bool found = false;
