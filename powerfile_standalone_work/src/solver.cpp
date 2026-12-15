@@ -61,7 +61,7 @@ bool exact_power_limited(uint32_t base, uint32_t exponent, const cpp_int& limit,
 }
 
 long double log2_exact_scale(const cpp_int& value) {
-    const unsigned bit_count = boost::multiprecision::msb(value) + 1;
+    const size_t bit_count = boost::multiprecision::msb(value) + 1;
     if (bit_count <= 64) {
         const uint64_t top = value.convert_to<uint64_t>();
         return std::log2(static_cast<long double>(top));
@@ -284,8 +284,8 @@ SolverResult optimize_block(const cpp_int& value, uint32_t budget_seconds,
         if (result.optimal_proven || expired(deadline, cancel)) break;
         std::sort(next.begin(), next.end(), [](const State& a, const State& b) {
             if (a.score != b.score) return a.score < b.score;
-            const unsigned ab = a.residual == 0 ? 0 : boost::multiprecision::msb(a.residual);
-            const unsigned bb = b.residual == 0 ? 0 : boost::multiprecision::msb(b.residual);
+            const size_t ab = a.residual == 0 ? 0 : boost::multiprecision::msb(a.residual);
+            const size_t bb = b.residual == 0 ? 0 : boost::multiprecision::msb(b.residual);
             return ab < bb;
         });
         if (next.size() > kBeamWidth) next.resize(kBeamWidth);
