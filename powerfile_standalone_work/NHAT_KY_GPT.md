@@ -528,3 +528,34 @@ Các mục dưới đây là lộ trình thực hiện tuần tự; chỉ chuy�
 ### 64.4. Trạng thái
 - **ĐÃ THỰC HIỆN:** Issue #2 đã được tạo và chứa đủ 5 ưu tiên, tiêu chí hoàn thành và bối cảnh performance fix workflow #116.
 - **CHƯA THỰC HIỆN:** Bắt đầu Priority 1 — kiểm thử Decoder.
+
+## 65. Hoàn tất kiểm thử độ bền Decoder — Windows/Linux PASS — 15-12-2026
+
+### 65.1. Phạm vi kiểm tra
+- Bắt đầu Priority 1 theo Issue #2; rà soát src/core.cpp và mở rộng tests/format_tests.cpp.
+- Commit kiểm thử vòng đầu: dcb87b45bf7c200ad02d7d60d67942f9df737709; commit bổ sung biên và separator: 538aa85db16254df17e7c644240a1a9226c208b6.
+- Không cần sửa logic Decoder trong tranche này; công việc là tăng độ bao phủ regression test cho các quy tắc đang có. Không thay đổi Header v1, record 64-bit hay quy tắc archive.
+
+### 65.2. Các trường hợp đã được kiểm thử
+- Header: Magic, Version, Flags, Reserved, OriginalBitLength byte-alignment, BlockCount, Padding; header bị cắt cụt.
+- Record: record 64-bit bị cắt cụt; base 0, exponent 0, (0,0), số hạng 1 không chuẩn (1,2), cặp chuẩn (1,1), base UINT32_MAX với exponent 1, exponent UINT32_MAX gây vượt giới hạn.
+- Biên block: 2^(2^24-1) hợp lệ; 2^(2^24) bị từ chối; tổng hai số hạng ở bit cao nhất gây tràn block bị từ chối.
+- Separator/EOF: thiếu separator giữa block, separator ngắn 7 byte, partial record sau separator, separator sau block cuối, dữ liệu thừa sau archive rỗng.
+- An toàn đầu ra: các archive lỗi không được publish output; giữ nguyên kiểm tra padding, destination tồn tại và round-trip byte-for-byte. Bộ fixture round-trip hiện có gồm 8 mẫu, trong đó có file 2 MiB, file nhiều block và dữ liệu ngẫu nhiên.
+
+### 65.3. Bằng chứng CI
+- Workflow #124 (49555979228): Windows Configure/Build/CTest PASS; Linux Configure/Build/CTest PASS.
+- Workflow #125 (49556601286), đúng source commit 538aa85db16254df17e7c644240a1a9226c208b6: cả hai job Windows và Linux đều completed/success; tất cả bước cài phụ thuộc, configure, build và test PASS.
+- Windows CTest: 1/1 PASS, 9.14 giây; log có PASS: 8 round-trip cases plus decoder corruption and boundary checks.
+- Linux CTest: 1/1 PASS, 4.11 giây; cùng thông báo PASS.
+- Không bỏ fixture, không vô hiệu hóa assertion và không nới lỏng validation để làm CI xanh.
+
+### 65.4. Kết luận và giới hạn
+- ĐÃ KIỂM THỬ: Priority 1 — kiểm thử tính đúng đắn/độ bền Decoder — hoàn tất theo phạm vi đã liệt kê trong Issue #2; Windows và Linux đều PASS trên commit mới nhất.
+- ĐÃ XÁC NHẬN QUA RÀ SOÁT: Decoder hiện từ chối các archive lỗi đã nêu và chỉ publish output sau khi kiểm tra hoàn tất; các archive hợp lệ trong fixture round-trip khôi phục byte-for-byte.
+- GIỚI HẠN: Chưa tạo fixture khổng lồ chứa đủ 2^24 record để kiểm tra tổng block toàn bit 1; kiểm tra biên hiện dùng power cao nhất hợp lệ và trường hợp tổng bị tràn ngay tại biên. Decoder v1 không có checksum nên không thể phát hiện mọi thay đổi tạo thành một archive khác nhưng vẫn hợp lệ.
+- Không suy rộng kết quả này thành benchmark file lớn hoặc xác nhận toàn bộ Beta. Priority 2 — benchmark đa kích thước/đa mẫu dữ liệu — là bước tiếp theo; các mục profiling, GUI thủ công và installer vẫn còn.
+
+### 65.5. Đồng bộ
+- Cập nhật mục này vào NHAT_KY_GPT.md, TEST_REPORT.md và RELEASE_STATUS.md; đăng kết quả tương ứng lên Issue #1 và cập nhật checklist Issue #2.
+- Sau khi ghi, đọc lại độc lập các tệp và Issue/comment để xác minh đồng bộ. Việc đồng bộ là thủ công, không phải webhook tự động.

@@ -142,3 +142,14 @@
 - **Next priorities (in order):** (1) Decoder malformed-archive and numeric-boundary regression tests; (2) representative multi-size/multi-pattern large-file benchmarks on Windows/Linux; (3) profile and optimize only measured next hotspots; (4) manual Windows GUI workflow tests; (5) installer, clean-machine install/upgrade/uninstall tests.
 - The general k-minimizing solver remains incomplete; do not mark global optimality or Beta completion prematurely. Hardware-tier adaptation remains post-Beta as previously decided.
 - Development-only until outstanding Beta gates are completed.
+
+## Decoder robustness regression suite — workflows #124/#125 (2026-12-15)
+
+- Test commits: dcb87b45bf7c200ad02d7d60d67942f9df737709 and 538aa85db16254df17e7c644240a1a9226c208b6.
+- Expanded tests/format_tests.cpp with valid and invalid uint32 base/exponent cases, canonical (1,1), highest in-block power and one-bit-past-block rejection, block-sum overflow, malformed/missing/short/final separators, truncated records, trailing bytes, Header field corruption, byte-alignment and output-publication safety.
+- Existing eight round-trip fixtures remain active, including empty/small files, 2 MiB, multi-block and deterministic random data; solver-enabled 2 MiB encode/decode integration and byte comparison remain active.
+- Workflow #124 (49555979228): Windows and Linux Configure/Build/CTest PASS.
+- Workflow #125 (49556601286) on final test commit 538aa85db16254df17e7c644240a1a9226c208b6: Windows and Linux jobs completed successfully. Windows CTest 1/1 9.14 s; Linux CTest 1/1 4.11 s. Both logs report: PASS: 8 round-trip cases plus decoder corruption and boundary checks.
+- No Decoder implementation change was required in this tranche; regression coverage was expanded and reviewed against the existing validation paths.
+- Priority 1: ĐÃ KIỂM THỬ. Scope limitation: no 2^24-record all-ones stress archive; decoder v1 has no checksum for detecting every semantically valid archive alteration. This is not a large-file performance benchmark.
+- Next: Priority 2 — representative file-size/data-pattern benchmarks on Windows/Linux. Priority 3 profiling, Priority 4 manual Windows GUI tests, and Priority 5 installer/clean-machine tests remain pending. Solver is not globally k-optimal and PowerFile is not Beta-complete.

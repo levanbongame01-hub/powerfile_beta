@@ -128,3 +128,14 @@
 5. Installer and clean-Windows install/upgrade/uninstall tests.
 
 The general k-minimizing solver remains incomplete. Hardware-tier adaptation remains post-Beta. Do not claim Beta completion until all required gates are tested.
+
+## Decoder robustness gate passed — workflow #125 (2026-12-15)
+
+- Priority 1 — Decoder correctness/robustness: ĐÃ KIỂM THỬ. Regression coverage added in test commits dcb87b45bf7c200ad02d7d60d67942f9df737709 and 538aa85db16254df17e7c644240a1a9226c208b6.
+- Coverage includes Header corruption/consistency, truncated records, invalid base/exponent encodings, uint32 boundaries, canonical (1,1), highest in-block power and one-bit-past-block, sum overflow, missing/short/misplaced separators, trailing bytes, padding and safe output publication. Eight byte-for-byte round-trip fixtures and solver-enabled 2 MiB integration remain enabled.
+- Workflow #125 (49556601286) checked out the final source commit 538aa85db16254df17e7c644240a1a9226c208b6. Windows PASS: dependency install, Configure, Build, CTest; 1/1 tests in 9.14 s. Linux PASS: Configure, Build, CTest; 1/1 tests in 4.11 s. Both logs show PASS: 8 round-trip cases plus decoder corruption and boundary checks.
+- Workflow #124 (49555979228) also passed both platforms for the first tranche of tests.
+- No Decoder source logic change was needed; this gate adds regression coverage. No test was skipped and no validation weakened.
+- Scope caveat: no exhaustive archive with 2^24 records (all block bits set) was generated; decoder v1 has no checksum to detect every mutation that remains a different valid archive. This result is not a large-file performance benchmark.
+- Next active gate: Priority 2 — benchmark representative file sizes and data patterns on Windows/Linux. Priority 3 profiling, Priority 4 manual GUI tests, and Priority 5 installer/clean-machine install/upgrade/uninstall remain outstanding.
+- Release remains development-only / not Beta-ready; solver does not prove global k-minimality for all blocks.
