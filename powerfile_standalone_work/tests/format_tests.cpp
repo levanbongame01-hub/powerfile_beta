@@ -64,6 +64,16 @@ int main() {
         std::cerr << "STAGE 4: after near-power optimize_block" << std::endl;
         require(near_power_result.best_k <= 2 && !near_power_result.optimal_proven,
                 "solver should retain the exact two-term candidate without claiming global optimality");
+
+        cpp_int three_chunk_value = cpp_int(0x12345678u);
+        three_chunk_value <<= 32;
+        three_chunk_value += 0xabcdef01u;
+        three_chunk_value <<= 32;
+        three_chunk_value += 0x13579bdfu;
+        const auto chunk_fallback = powerfile::optimize_block(three_chunk_value, 0);
+        require(chunk_fallback.best_k == 3 && chunk_fallback.residual == three_chunk_value &&
+                chunk_fallback.prefix.empty(),
+                "zero-budget exact fallback must count nonzero 32-bit chunks, not individual set bits");
     } catch(const std::exception& e) {
         std::cerr << "FAIL: solver tests: " << e.what() << "\n";
         return 1;
@@ -88,7 +98,7 @@ int main() {
         cases.push_back(std::move(random_data));
 
         powerfile::Options fast_options;
-        fast_options.optimization_time_seconds = 0; // format fixtures use exact binary fallback
+        fast_options.optimization_time_seconds = 0; // format fixtures use exact 32-bit-chunk fallback
         unsigned index=0;
         std::cerr << "STAGE 6: before format round-trip fixtures" << std::endl;
         for(const auto& data:cases) {
