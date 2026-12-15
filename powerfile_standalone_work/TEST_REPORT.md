@@ -131,3 +131,14 @@
 - Windows integration (encode, internal decode/compare, external decode) about **18 ms**. Full format fixtures, solver integration and byte-for-byte round-trip passed.
 - Linux CTest 0.43 s; integration about 10 ms; base=3 exponent=40 power calculation 15–19 µs.
 - **Verified for this regression fixture.** Do not generalize to all workloads. Further large-file benchmarks, malformed-archive/boundary tests, manual GUI and installer tests remain. Product remains development-only, not Beta-complete.
+
+
+## Root cause, verified fix, and next work priorities — 2026-12-15
+
+- **Confirmed root cause:** Decoder `accept_record()` calls `pow_limited()`; the old result-bound guard `result > limit/factor` divided a 16,777,216-bit (~2 MiB) Big Integer. Windows micro-timing measured 58.742 s for this single division in internal decode and 58.409 s in external decode. The square-bound division was ~2.7 ms; stream I/O and block reconstruction were not the cause. Linux measured ~1.8 ms for the corresponding division. The platform difference is observed; its lower-level attribution to CPU/compiler/Boost has not been isolated.
+- **Verified fix:** Source commit `650c6a6c39f3724ab5fdb4efb6e25f98d28855a0` replaces both division guards with `product_exceeds_limit()`: a safe most-significant-bit early rejection followed, when needed, by exact Big Integer multiplication and comparison. No floating point, truncation, format change, or weakened validation.
+- **CI evidence:** Workflow #116 (`49553156629`) passed Configure/Build/CTest on Windows and Linux. Windows CTest improved from 117.65 s to 0.78 s (~151x for this suite); Linux CTest 0.43 s. The reproducer power calculation is ~11 µs on Windows after the fix; integration round-trip and byte comparison passed.
+- **Scope:** Confirmed for the reproduced regression fixture and current test suite, not a universal large-file benchmark.
+- **Next priorities (in order):** (1) Decoder malformed-archive and numeric-boundary regression tests; (2) representative multi-size/multi-pattern large-file benchmarks on Windows/Linux; (3) profile and optimize only measured next hotspots; (4) manual Windows GUI workflow tests; (5) installer, clean-machine install/upgrade/uninstall tests.
+- The general k-minimizing solver remains incomplete; do not mark global optimality or Beta completion prematurely. Hardware-tier adaptation remains post-Beta as previously decided.
+- Development-only until outstanding Beta gates are completed.
