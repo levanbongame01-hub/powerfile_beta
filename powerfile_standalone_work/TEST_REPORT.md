@@ -153,3 +153,10 @@
 - No Decoder implementation change was required in this tranche; regression coverage was expanded and reviewed against the existing validation paths.
 - Priority 1: ĐÃ KIỂM THỬ. Scope limitation: no 2^24-record all-ones stress archive; decoder v1 has no checksum for detecting every semantically valid archive alteration. This is not a large-file performance benchmark.
 - Next: Priority 2 — representative file-size/data-pattern benchmarks on Windows/Linux. Priority 3 profiling, Priority 4 manual Windows GUI tests, and Priority 5 installer/clean-machine tests remain pending. Solver is not globally k-optimal and PowerFile is not Beta-complete.
+
+## Solver optimization correction — 2026-12-15 (NOT VERIFIED)
+
+- A proposed 32-bit chunk residual fallback was rejected after source review: `(chunk,1)` records do not encode each chunk's original bit offset, so this would not reconstruct the source integer. It was removed from `src/core.cpp`; exact binary residual output and popcount scoring are preserved. The invalid chunk test was removed.
+- Retained change: `src/solver.cpp` replaces Big Integer division bounds in `exact_power_limited()` with bit-length early rejection plus exact multiplication/comparison (`579b7aa`). No floating-point acceptance or archive-format change.
+- Final correction commits: `579b7aac8388369dd14c50b47790c57b50317238`, `8b5e2f400cc698f34288885bddb8726a6a63de25`, `4fcc6771e41df3c6f3d4916e0b144019d2f1fd83`.
+- Workflow #134 (`49566312295`) pending on final source; workflows #132/#133 cancelled due to successive commits. No post-change build, tests, benchmark or round-trip evidence yet. Status: CHƯA KIỂM THỬ. See NHAT_KY_GPT.md sections 66–67.
