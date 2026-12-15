@@ -1997,3 +1997,45 @@ SPEC hiện còn các điểm định dạng chưa chốt: quy ước bit order,
 - Mục tiêu sản phẩm Windows standalone không yêu cầu người dùng cài công cụ phát triển: **GIỮ NGUYÊN LÀ YÊU CẦU BẮT BUỘC**.
 
 Bước tiếp theo khi bắt đầu triển khai: kiểm kê repository và mã nguồn hiện có, xác định trạng thái build/test thực tế, lập danh sách điểm SPEC cần người dùng chốt, sau đó triển khai theo từng giai đoạn có kiểm thử và cập nhật Issue #1 cùng file main.
+
+
+---
+
+## 2026-12-15 — Cấu hình cửa sổ tìm kiếm và bỏ bypass block lớn
+
+### Yêu cầu đã ghi nhận
+- Người dùng muốn tự chọn số giây cho cửa sổ tìm kiếm ban đầu.
+- Giá trị mặc định phải là 5 giây.
+- Nếu hết cửa sổ ban đầu mà chưa có nghiệm, quy trình tìm kiếm được tiếp tục; cửa sổ ban đầu không phải giới hạn cứng.
+- Giới hạn tổng thời gian tìm kiếm là tùy chọn riêng, không được nhầm với cửa sổ ban đầu.
+
+### ĐÃ THỰC HIỆN
+- `src/main.cpp`: giữ mặc định `initial_window_seconds = 5`.
+- Thêm tên tham số `--search-window-seconds N`, đồng nghĩa với `--initial-window N`, để người dùng nhập số giây tùy chọn.
+- Cập nhật dòng hướng dẫn sử dụng CLI để nêu hai tên tham số và mặc định 5 giây.
+- Bỏ nhánh bypass `bitlen > 4096` vốn chuyển block lớn thẳng sang binary fallback. Block lớn hiện đi vào các giai đoạn tìm kiếm đang có trước khi fallback.
+- `README_USER.md`: mô tả mặc định 5 giây, cách đổi thời gian, ví dụ 30 giây và phân biệt với `--max-search-seconds`.
+
+### GIỚI HẠN / CHƯA HOÀN THÀNH
+- Bộ tìm kiếm hiện tại vẫn chỉ thử dạng một lũy thừa và dạng số hạng tuyến tính cộng một lũy thừa; chưa phải bộ giải tổng quát cho mọi biểu diễn k.
+- Khi các giai đoạn tìm kiếm hữu hạn hiện có kết thúc mà không có nghiệm, chương trình vẫn dùng binary fallback để bảo toàn dữ liệu. Vì vậy chưa thể cam kết luôn tìm đến khi gặp biểu diễn k đầu tiên trong toàn bộ không gian nghiệm.
+- Chưa triển khai chính sách chụp và chọn incumbent tốt nhất đúng tại thời điểm cửa sổ ban đầu kết thúc; tùy chọn hiện tại là mốc đánh giá/thông báo, không phải bộ chọn nghiệm theo thời điểm.
+- Chưa có giao diện đồ họa; người dùng cấu hình qua tham số dòng lệnh.
+- Chưa build hoặc chạy kiểm thử sau các thay đổi trong phiên này. Không đánh dấu là đã kiểm thử.
+
+### CÁCH DÙNG
+```text
+powerfile encode input.bin output.pwf
+powerfile encode input.bin output.pwf --search-window-seconds 30
+powerfile encode input.bin output.pwf --initial-window 60
+```
+Mặc định là 5 giây. `--max-search-seconds 0` vẫn là không đặt giới hạn tổng; đặt số dương sẽ tạo giới hạn tổng riêng.
+
+### Thay đổi GitHub
+- `src/main.cpp`: commit `cb6ef0b86440e8e3417276b155588cbef56fc4e9`.
+- `README_USER.md`: commit `7fbe24ebe9990ce9f1dcb9fd89da3d50169cd277`.
+
+### Trạng thái
+- ĐÃ THỰC HIỆN: tham số tùy chọn, mặc định 5 giây; bỏ bypass block lớn; cập nhật tài liệu.
+- CHƯA KIỂM THỬ: build và kiểm thử runtime sau chỉnh sửa.
+- CHƯA HOÀN THÀNH: bộ tìm kiếm tổng quát và chính sách chọn nghiệm tại đúng mốc thời gian.
