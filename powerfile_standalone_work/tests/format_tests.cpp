@@ -8,6 +8,7 @@
 #include <chrono>
 #include <vector>
 #include <iterator>
+#include <limits>
 #include <stdexcept>
 
 namespace fs=std::filesystem;
@@ -20,6 +21,31 @@ static std::vector<unsigned char> read_bytes(const fs::path& p) {
     std::ifstream f(p,std::ios::binary); return {std::istreambuf_iterator<char>(f),{}};
 }
 static void require(bool ok,const char* msg){if(!ok)throw std::runtime_error(msg);}
+
+static void write_test_archive(const fs::path& p, uint64_t bits, uint64_t blocks,
+                               uint32_t padding, const std::vector<uint64_t>& records) {
+    std::ofstream out(p,std::ios::binary);
+    const auto put16=[&](uint16_t v) {
+        out.put(static_cast<char>((v>>8)&0xff));
+        out.put(static_cast<char>(v&0xff));
+    };
+    const auto put32=[&](uint32_t v) {
+        for(int shift=24;shift>=0;shift-=8)
+            out.put(static_cast<char>((v>>shift)&0xff));
+    };
+    const auto put64=[&](uint64_t v) {
+        for(int shift=56;shift>=0;shift-=8)
+            out.put(static_cast<char>((v>>shift)&0xff));
+    };
+    out.write("PWFL",4);
+    put16(1); put16(0);
+    put64(bits); put64(blocks);
+    put16(static_cast<uint16_t>(padding>>16));
+    put16(static_cast<uint16_t>(padding));
+    put32(0);
+    for(const auto record:records) put64(record);
+    if(!out) throw std::runtime_error("test archive write failed");
+}
 int main() {
     using boost::multiprecision::cpp_int;
     try {
@@ -214,6 +240,113 @@ int main() {
         try { powerfile::decode_file(bad,badout); } catch(...) { rejected=true; }
         require(rejected,"truncated input should fail");
         require(!fs::exists(badout),"failed decode must not publish output");
+
+
+        // Priority 1: decoder header validation, record-domain boundaries,
+        // block-power limits, separators, trailing bytes and output safety.
+        const uint64_t one_block_bits = uint64_t{1} << 24;
+        const uint64_t two_block_bits = one_block_bits * 2;
+        const uint64_t canonical_one = (uint64_t{1} << 32) | 1u;
+        const auto make_single_record = [&](const std::string& name, uint32_t base,
+                                            uint32_t exponent) {
+            const auto archive=root/(name+".pwf");
+            write_test_archive(archive,one_block_bits,1,0,
+                {(uint64_t(base)<<32)|exponent});
+            return archive;
+        };
+        const auto expect_decode_rejected = [&](const std::string& name,
+                                                 const fs::path& archive) {
+            const auto output=root/(name+"-out.bin");
+            std::error_code remove_ec;
+            fs::remove(output,remove_ec);
+            bool was_rejected=false;
+            try { powerfile::decode_file(archive,output); }
+            catch(const std::exception&) { was_rejected=true; }
+            require(was_rejected,("decoder should reject "+name).c_str());
+            require(!fs::exists(output),("decoder published output for "+name).c_str());
+        };
+
+        // A uint32-maximum base with exponent 1 is valid and must decode exactly.
+        const auto max_base_archive=make_single_record(
+            "max-u32-base",std::numeric_limits<uint32_t>::max(),1);
+        const auto max_base_output=root/"max-u32-base-out.bin";
+        powerfile::decode_file(max_base_archive,max_base_output);
+        const auto max_base_bytes=read_bytes(max_base_output);
+        require(max_base_bytes.size()==2*1024*1024,
+                "uint32 maximum base should decode to one full block");
+        require(max_base_bytes[max_base_bytes.size()-4]==0xff &&
+                max_base_bytes[max_base_bytes.size()-3]==0xff &&
+                max_base_bytes[max_base_bytes.size()-2]==0xff &&
+                max_base_bytes[max_base_bytes.size()-1]==0xff,
+                "uint32 maximum base decoded bytes mismatch");
+
+        // The highest representable bit in a block is valid; the next bit is not.
+        const auto highest_bit_archive=make_single_record(
+            "highest-block-bit",2,static_cast<uint32_t>(one_block_bits-1));
+        const auto highest_bit_output=root/"highest-block-bit-out.bin";
+        powerfile::decode_file(highest_bit_archive,highest_bit_output);
+        const auto highest_bit_bytes=read_bytes(highest_bit_output);
+        require(highest_bit_bytes.size()==2*1024*1024 &&
+                highest_bit_bytes.front()==0x80 && highest_bit_bytes.back()==0,
+                "highest in-block power of two should decode exactly");
+        expect_decode_rejected("power-one-bit-past-block",
+            make_single_record("power-one-bit-past-block",2,
+                               static_cast<uint32_t>(one_block_bits)));
+
+        // Invalid term encodings and exponent/base domain edges.
+        expect_decode_rejected("zero-base",make_single_record("zero-base",0,1));
+        expect_decode_rejected("zero-exponent",make_single_record("zero-exponent",3,0));
+        expect_decode_rejected("noncanonical-one",make_single_record("noncanonical-one",1,2));
+        expect_decode_rejected("zero-zero-term",make_single_record("zero-zero-term",0,0));
+        expect_decode_rejected("uint32-max-exponent-overflow",
+            make_single_record("uint32-max-exponent-overflow",
+                               std::numeric_limits<uint32_t>::max(),
+                               std::numeric_limits<uint32_t>::max()));
+
+        // A non-final block must have its 64-bit zero separator.
+        const auto missing_separator=root/"missing-middle-separator.pwf";
+        write_test_archive(missing_separator,two_block_bits,2,0,
+            {canonical_one,canonical_one});
+        expect_decode_rejected("missing-middle-separator",missing_separator);
+
+        // A non-final block separator followed by a partial final record is malformed.
+        const auto partial_after_separator=root/"partial-after-separator.pwf";
+        write_test_archive(partial_after_separator,two_block_bits,2,0,
+            {canonical_one,0,canonical_one});
+        { std::ofstream append(partial_after_separator,std::ios::binary|std::ios::app);
+          append.put(0x5a); }
+        expect_decode_rejected("partial-record-after-separator",partial_after_separator);
+
+        // Empty archives may not contain any payload, even a single zero byte.
+        const auto empty_with_trailing=root/"empty-with-trailing.pwf";
+        write_test_archive(empty_with_trailing,0,0,0,{});
+        { std::ofstream append(empty_with_trailing,std::ios::binary|std::ios::app);
+          append.put(0); }
+        expect_decode_rejected("empty-archive-trailing-byte",empty_with_trailing);
+
+        // Header fields are validated independently before an output is published.
+        const auto expect_bad_header = [&](const std::string& name, size_t offset,
+                                           unsigned char value) {
+            auto bytes=read_bytes(root/"enc-0.pwf");
+            require(bytes.size()==32,"empty archive fixture header size mismatch");
+            bytes[offset]=value;
+            const auto archive=root/(name+".pwf");
+            write_bytes(archive,bytes);
+            expect_decode_rejected(name,archive);
+        };
+        expect_bad_header("bad-version",5,2);
+        expect_bad_header("bad-flags",7,1);
+        expect_bad_header("bad-block-count",23,1);
+        expect_bad_header("bad-padding",27,1);
+        expect_bad_header("bad-reserved",31,1);
+        expect_bad_header("bad-magic",0,0);
+
+        // Non-byte-aligned bit lengths are rejected by this byte-oriented v1 implementation.
+        auto non_aligned_header=read_bytes(root/"enc-0.pwf");
+        non_aligned_header[15]=1;
+        const auto non_aligned_archive=root/"non-byte-aligned-header.pwf";
+        write_bytes(non_aligned_archive,non_aligned_header);
+        expect_decode_rejected("non-byte-aligned-header",non_aligned_archive);
 
         fs::remove_all(root);
         std::cout<<"PASS: "<<cases.size()<<" round-trip cases plus padding, output-safety and truncated-header checks\n";
