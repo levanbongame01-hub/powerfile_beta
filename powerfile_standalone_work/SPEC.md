@@ -666,3 +666,20 @@ Mỗi block phải báo cáo rõ một trong các trạng thái:
 - Trạng thái OPTIMAL_PROVEN hiện chỉ được xác nhận cho trường hợp k=0 hoặc k=1 có biểu diễn chính xác đã tìm thấy. Những trường hợp khác báo BEST_FOUND; chưa có chứng minh tổng quát cho k=2 hoặc k>=3.
 - Đây là solver heuristic ban đầu, không phải lời giải hoàn chỉnh của bài toán k_min. Cần tiếp tục cải thiện candidate engine, beam/backtracking, local improvement, MITM, proof ledger và các chứng minh/cận hợp lệ.
 - **CHƯA KIỂM THỬ ĐẦY ĐỦ:** Chờ CI mới nhất sau khi tích hợp solver; cần benchmark block 2^24 bit với ngân sách 5/10/30 giây và đo k, thời gian, RAM, kích thước archive.
+
+
+## 16. QUYẾT ĐỊNH ƯU TIÊN CHO BẢN BETA — TỐI ƯU k THEO NGÂN SÁCH THỜI GIAN
+
+**Quyết định người dùng xác nhận ngày 15-12-2026:** Mục tiêu sản phẩm của bản Beta KHÔNG phải tìm hoặc chứng minh (k_{\min}). Mục tiêu là tìm được nghiệm có số hạng (k) tốt nhất có thể, nhanh nhất có thể, trong ngân sách thời gian tìm kiếm do người dùng cho phép.
+
+Các quy tắc sản phẩm áp dụng cho Beta:
+
+1. Solver phải ưu tiên tìm một nghiệm chính xác hợp lệ thật nhanh, sau đó tiếp tục cải thiện nghiệm và giảm (k) trong thời gian còn lại (Anytime Optimization).
+2. Thời gian mặc định hiện tại là 5 giây cho mỗi block; người dùng được quyền thay đổi. Thời gian là ngân sách tìm kiếm, không phải cam kết chất lượng nghiệm.
+3. Khi hết ngân sách, trả về nghiệm có (k) nhỏ nhất mà solver đã tìm thấy và xác minh chính xác trong lượt tìm kiếm đó. Không kéo dài vô hạn chỉ để chứng minh không tồn tại nghiệm tốt hơn.
+4. Mọi nghiệm được chấp nhận vẫn phải thỏa mãn đẳng thức tổng lũy thừa bằng chính xác (N), được xác minh bằng số học nguyên chính xác. Nếu solver chưa có nghiệm tốt hơn, phải có phương án dự phòng khôi phục chính xác.
+5. Thời gian dài hơn tạo thêm cơ hội khám phá và cải thiện (k), nhưng không bảo đảm (k) luôn giảm, không bảo đảm tìm ra (k_{\min}), và không được tuyên bố tối ưu toàn cục nếu chưa có chứng minh.
+6. Chỉ số đánh giá chính của Beta là chất lượng nghiệm thực tế (k) đạt được trong ngân sách thời gian, cùng thời gian thực thi, độ ổn định và khả năng khôi phục dữ liệu chính xác.
+7. (k_{\min}) vẫn có thể được dùng làm mốc tham chiếu toán học/nghiên cứu hoặc cho các trường hợp có thể chứng minh nhanh; nó KHÔNG phải mục tiêu bắt buộc, tiêu chí chặn phát hành hay thước đo thành công của Beta.
+
+**Quan hệ với các phần đặc tả trước:** Những đoạn trước đây mô tả việc chứng minh (k_{\min}) là “mục tiêu ưu tiên số một”, “trái tim” hoặc điều kiện thành công của sản phẩm được hiểu lại theo quyết định này. Đối với Beta, trái tim của PowerFile là bộ tối ưu (k) theo thời gian (time-bounded anytime optimizer), không phải bộ chứng minh (k_{\min}). Không xóa lịch sử các quyết định cũ; mục 16 này là quyết định ưu tiên mới nhất và có hiệu lực đối với mục tiêu Beta.
