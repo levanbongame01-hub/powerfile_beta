@@ -45,3 +45,13 @@
 - Workflow: https://github.com/levanbongame01-hub/powerfile_beta/actions/runs/49541737641
 - **Performance observation:** Windows test duration (189.45 s) is unusually high compared with Linux (0.24 s). Current successful CTest output suppresses per-fixture STAGE/DIAG output, so the slow fixture/phase is not yet identified. Measure each fixture and encode/decode/round-trip phase before making a performance change.
 - Remaining: solver 5/10/30-second benchmarks, manual GUI validation, installer and clean-machine install/uninstall tests. No Beta release is claimed.
+
+ 
+## Per-fixture performance instrumentation added (2026-12-15)
+
+- Prior baseline: workflow 82 Windows CTest 189.45 s vs Linux 0.24 s; both passed.
+- Added per-fixture steady-clock timings for encode, decode, byte comparison and total fixture time. Test commit: `30942b9d8ab410063e490fdbb9df9373673af8aa`.
+- Changed CI CTest invocation to verbose so successful test output retains timing diagnostics. Workflow commit: `b3d18caa8cb7128cc4e8c9e51b13a4e656c16d85`.
+- The 131,071-byte random fixture may produce a large number of binary-fallback records; this is a hypothesis to measure, not a proven bottleneck.
+- No core optimization or fixture reduction has been made. Await Windows/Linux timings before selecting a targeted optimization.
+- Status: instrumentation implemented; new CI measurement pending. Beta remains development-only.
