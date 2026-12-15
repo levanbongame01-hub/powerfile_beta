@@ -2389,3 +2389,38 @@ Người dùng yêu cầu bắt đầu viết mã và nhấn mạnh ưu tiên s�
 - **ĐÃ THỰC HIỆN:** Đọc log Windows CI, xác định lỗi runtime mismatch; xác nhận GUI executable đã compile; sửa cấu hình runtime của test target.
 - **CHƯA KIỂM THỬ:** Chưa có Windows CTest pass; chưa chạy GUI thủ công.
 - **BƯỚC TIẾP THEO:** Chờ Windows CI sau commit CMake fix; nếu build/test pass, tiếp tục kiểm thử GUI và installer. Nếu lỗi khác xuất hiện, sửa theo log thực tế.
+
+
+---
+
+# BỔ SUNG NHẬT KÝ — 15-12-2026 (Mở rộng test parser và ưu tiên CI mới nhất)
+
+## 40. Mở rộng kiểm thử định dạng và giảm hàng đợi CI
+
+### 40.1. Test mới đã thêm
+
+Trong `powerfile_standalone_work/tests/format_tests.cpp`, bổ sung:
+- Từ chối separator 64-bit zero xuất hiện sau block cuối.
+- Từ chối bản ghi 64-bit bị cắt còn một phần.
+- Từ chối Header có BlockCount không khớp OriginalBitLength.
+- Mọi trường hợp lỗi đều xác nhận không công bố tệp đầu ra.
+
+Commit test: 3af1a1fd14897f5c628ce7170aef86afd56ea049.
+**CHƯA KIỂM THỬ:** Các test bổ sung này chưa có kết quả CI pass tại thời điểm ghi.
+
+### 40.2. Cấu hình CI
+
+- Đã thêm concurrency group theo branch/ref và cancel-in-progress để tránh tiêu tốn runner cho các commit cũ khi source tiếp tục thay đổi.
+- Commit workflow concurrency: 5cb701cb7fb91be6136c881df42cce0dd063c3ad.
+- Workflow run mới theo commit này: 49523287084, trạng thái QUEUED tại thời điểm ghi.
+
+### 40.3. Trạng thái kiểm thử mới nhất
+
+- Linux CI đã PASS ở các commit trước; run mới cần chạy lại với test bổ sung và CMake runtime fix mới nhất.
+- Windows GUI target đã compile trong run 49522296213; toàn job thất bại khi link test target do mismatch MT/MD runtime. CMake fix đã được commit tại 1c49755f027cf6de001e2e2c50d5191a72f29ede.
+- Chưa có kết quả xác nhận fix runtime trên Windows; chưa có Windows CTest pass.
+- **BƯỚC TIẾP THEO:** Chờ run mới nhất, kiểm tra log từng job; cập nhật TEST_REPORT/RELEASE_STATUS theo đúng kết quả thực tế, không suy diễn.
+
+### 40.4. Đồng bộ
+
+- Đã nối mục 40 vào NHAT_KY_GPT.md trên main; cần đăng cùng nội dung lên Issue #1 và xác minh hai nơi.
