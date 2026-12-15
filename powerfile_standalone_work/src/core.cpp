@@ -167,6 +167,23 @@ void encode_block(std::ostream& out, const std::vector<uint8_t>& bytes) {
         }
     }
 }
+void add_power_of_two(std::vector<uint64_t>& limbs,uint32_t exponent) {
+    if (exponent==0 || exponent>=kBlockBits)
+        throw std::runtime_error("Số hạng 2^y ngoài miền block hoặc không chuẩn hóa.");
+    size_t index=static_cast<size_t>(exponent/64);
+    const unsigned bit=exponent%64;
+    const uint64_t addend=uint64_t{1}<<bit;
+    const uint64_t before=limbs[index];
+    limbs[index]+=addend;
+    bool carry=limbs[index]<before;
+    while (carry) {
+        ++index;
+        if (index>=limbs.size()) throw std::runtime_error("Tràn bộ cộng lũy thừa nhị phân.");
+        const uint64_t old=limbs[index];
+        ++limbs[index];
+        carry=limbs[index]<old;
+    }
+}
 std::vector<uint8_t> integer_to_padded_block(const cpp_int& value, uint64_t valid_bits, uint32_t padding) {
     const cpp_int max_value=(cpp_int(1)<<kBlockBits)-1;
     if (value<0 || value>max_value) throw std::runtime_error("Tổng số hạng vượt 2^24 bit.");
@@ -342,31 +359,38 @@ void decode_file(const fs::path& source,const fs::path& destination,const Option
     uint64_t written_bytes=0;
     for (uint64_t block=0;block<h.blocks;++block) {
         check_cancel(options);
-        cpp_int sum=0;
+        cpp_int other_sum=0;
+        std::vector<uint64_t> power2_limbs(static_cast<size_t>(kBlockBits/64),0);
+        auto accept_record=[&](uint64_t rec) {
+            const uint32_t base=static_cast<uint32_t>(rec>>32);
+            const uint32_t exponent=static_cast<uint32_t>(rec);
+            if (base==2) {
+                add_power_of_two(power2_limbs,exponent);
+            } else {
+                other_sum+=pow_limited(base,exponent,max_block);
+                if (other_sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
+            }
+        };
         if (block+1<h.blocks) {
             // Non-final block ends only at its required zero separator.
             for (;;) {
                 const uint64_t rec=get_u64(in);
                 if (rec==0) break;
-                const uint32_t base=static_cast<uint32_t>(rec>>32);
-                const uint32_t exponent=static_cast<uint32_t>(rec);
-                const cpp_int term=pow_limited(base,exponent,max_block);
-                sum+=term;
-                if (sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
+                accept_record(rec);
             }
         } else {
             // Final block ends at physical EOF; a zero record is forbidden here.
             while (in.peek()!=std::char_traits<char>::eof()) {
                 const uint64_t rec=get_u64(in);
                 if (rec==0) throw std::runtime_error("Separator sau block cuối không hợp lệ.");
-                const uint32_t base=static_cast<uint32_t>(rec>>32);
-                const uint32_t exponent=static_cast<uint32_t>(rec);
-                const cpp_int term=pow_limited(base,exponent,max_block);
-                sum+=term;
-                if (sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
+                accept_record(rec);
             }
             if (in.bad()) throw std::runtime_error("Lỗi đọc tệp PowerFile.");
         }
+        cpp_int binary_sum=0;
+        boost::multiprecision::import_bits(binary_sum,power2_limbs.rbegin(),power2_limbs.rend(),64,true);
+        cpp_int sum=other_sum+binary_sum;
+        if (sum>max_block) throw std::runtime_error("Tổng số hạng vượt giới hạn block.");
         const uint64_t bit_offset=block*kBlockBits;
         const uint64_t valid_bits=std::min<uint64_t>(kBlockBits,h.bits-bit_offset);
         const uint32_t block_padding=(block+1==h.blocks)?h.padding:0;
