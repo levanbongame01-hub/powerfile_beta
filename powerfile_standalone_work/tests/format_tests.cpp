@@ -67,6 +67,37 @@ int main() {
         require(rejected,"nonzero bits in the padding tail must be rejected");
         require(!fs::exists(root/"corrupt-padding-out"),"invalid padding must not publish output");
 
+        // A separator after the final block is forbidden.
+        const auto final_separator=root/"final-separator.pwf";
+        fs::copy_file(root/"enc-4.pwf",final_separator);
+        {
+            std::ofstream append(final_separator,std::ios::binary|std::ios::app);
+            for(int i=0;i<8;++i) append.put(0);
+        }
+        rejected=false;
+        try { powerfile::decode_file(final_separator,root/"final-separator-out"); } catch(...) { rejected=true; }
+        require(rejected,"separator after final block must be rejected");
+        require(!fs::exists(root/"final-separator-out"),"final separator error must not publish output");
+
+        // A partial 64-bit record must be rejected.
+        const auto partial_record=root/"partial-record.pwf";
+        fs::copy_file(root/"enc-4.pwf",partial_record);
+        { std::ofstream append(partial_record,std::ios::binary|std::ios::app); append.put(0x7f); }
+        rejected=false;
+        try { powerfile::decode_file(partial_record,root/"partial-record-out"); } catch(...) { rejected=true; }
+        require(rejected,"truncated 64-bit record must be rejected");
+        require(!fs::exists(root/"partial-record-out"),"truncated record must not publish output");
+
+        // Header BlockCount mismatch must be rejected before creating a destination.
+        auto bad_count_bytes=read_bytes(root/"enc-0.pwf");
+        bad_count_bytes[23]=1; // BlockCount = 1 while OriginalBitLength = 0
+        const auto bad_count=root/"bad-count.pwf";
+        write_bytes(bad_count,bad_count_bytes);
+        rejected=false;
+        try { powerfile::decode_file(bad_count,root/"bad-count-out"); } catch(...) { rejected=true; }
+        require(rejected,"inconsistent Header BlockCount must be rejected");
+        require(!fs::exists(root/"bad-count-out"),"invalid Header must not publish output");
+
         // Existing destination must never be truncated/overwritten.
         const auto src=root/"src-protect"; const auto dst=root/"existing";
         write_bytes(src,{1,2,3}); write_bytes(dst,{9,8,7});
