@@ -9,3 +9,11 @@
 - The test source executes two direct `optimize_block` solver checks before creating its temporary directory and running format fixtures. This makes those early solver checks an initial isolation target, but it is **not yet proven** which check or code path crashes on Windows.
 - Next debugging step: add flushed stage markers or split the test executable into independently runnable solver/format/integration tests, rerun Windows CTest, and obtain a precise failing stage/stack trace. Do not suppress or skip the test to obtain a green CI result.
 - Solver benchmarks at 5/10/30 seconds, manual GUI testing, and installer/install-uninstall testing remain outstanding. No Beta release is claimed.
+## CI diagnosis update — run 49538455799 (2026-12-15, Windows rerun pending at documentation time)
+
+- Previous Windows run `49537084112` passed both solver unit checks and reached the first format fixture (`fixture 0`, empty input), then SegFaulted.
+- Commit `16b5ece31669aab665c31d15178ea70790b7306b` adds fixture-level flushed markers and avoids calling `ostream::write` with an empty vector's potentially null `data()` pointer. This is a defensive test-helper change and a diagnostic hypothesis, not a confirmed root-cause fix.
+- Linux Configure, Build and CTest for run `49538455799`: PASS.
+- Windows run `49538455799`: still installing Boost at the time of this update; Windows Configure/Build/CTest results are pending.
+- Do not claim Windows is fixed until the new CTest result and last emitted fixture marker are inspected.
+- Solver 5/10/30-second benchmarks, manual GUI tests, and installer/install-uninstall tests remain outstanding. No Beta release is claimed.
