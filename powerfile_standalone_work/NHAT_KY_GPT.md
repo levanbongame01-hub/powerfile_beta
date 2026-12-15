@@ -38,3 +38,32 @@
 - **ĐÃ THỰC HIỆN:** Cập nhật mục 49 vào nhật ký, TEST_REPORT.md và RELEASE_STATUS.md.
 - **ĐÃ THỰC HIỆN:** Đăng nội dung mục 49 lên GitHub Issue #1.
 - **CHƯA KIỂM THỬ XONG:** Cần đọc lại độc lập cả ba tệp và xác minh bình luận Issue sau khi ghi.
+
+## 50. Ghi nhận hạng mục tối ưu thích ứng theo cấp phần cứng sau khi hoàn thành Beta
+
+**Yêu cầu người dùng xác nhận ngày 15-12-2026:** Sau khi bản Beta PowerFile hoàn thành, tiếp tục một giai đoạn tối ưu riêng để phần mềm tự thích ứng thuật toán và cấu hình theo năng lực phần cứng thực tế của máy người dùng.
+
+### 50.1. Phạm vi dự kiến sau Beta
+
+- Khảo sát và nhận diện năng lực CPU: kiến trúc, số lõi/luồng và tập lệnh phần cứng có thể sử dụng an toàn.
+- Khảo sát RAM khả dụng và đặt giới hạn bộ nhớ cho solver, beam width, số ứng viên, cache và tác vụ song song.
+- Nghiên cứu lựa chọn chiến lược/thuật toán theo năng lực thiết bị; cân nhắc chế độ máy cấu hình thấp, trung bình và cao hoặc bộ điều chỉnh tự động chi tiết hơn.
+- Nghiên cứu đa luồng theo block, cân bằng tải, pipeline đọc/tính toán/ghi, SIMD và các đường mã chuyên biệt CPU khi benchmark chứng minh có lợi.
+- Có cơ chế dự phòng tương thích và giới hạn tài nguyên để không làm máy mất ổn định; không mặc định sử dụng 100% CPU/RAM.
+- Cho phép người dùng chọn tự động hoặc cấu hình thủ công nếu thiết kế sản phẩm phù hợp.
+
+### 50.2. Nguyên tắc bắt buộc
+
+- Đây là **hạng mục sau Beta**, không mở rộng phạm vi hoặc trở thành điều kiện chặn hoàn thành Beta hiện tại.
+- Không triển khai hoặc thay đổi kiến trúc trong lượt này; chỉ ghi nhận yêu cầu vào lộ trình.
+- Mọi điều chỉnh phần cứng phải giữ nguyên tính chính xác Big Integer, xác minh tổng lũy thừa và round-trip từng byte.
+- Không giả định máy nhiều lõi/RAM lớn luôn chạy nhanh hơn; phải benchmark trên phần cứng thực tế và chỉ giữ tối ưu có lợi ích đo được.
+- Thời gian tìm kiếm do người dùng chọn vẫn phải được tôn trọng; cơ chế thích ứng không được âm thầm kéo dài ngân sách hoặc làm mất nghiệm incumbent đã xác minh.
+- Chỉ công bố tính năng thích ứng là đã thực hiện/kiểm thử sau khi có mã nguồn, kiểm thử tương thích và số liệu benchmark.
+
+### 50.3. Trạng thái
+
+- **ĐÃ XÁC NHẬN — ĐỊNH HƯỚNG:** Thực hiện tối ưu thích ứng theo cấp phần cứng sau khi Beta hoàn thành.
+- **ĐỀ XUẤT CHO GIAI ĐOẠN SAU BETA:** CPU/RAM detection, tự chọn cấu hình solver, điều phối luồng, SIMD/pipeline và benchmark theo thiết bị.
+- **CHƯA THỰC HIỆN / CHƯA KIỂM THỬ:** Toàn bộ hạng mục kỹ thuật tại mục 50; chưa được coi là tính năng hiện có.
+
