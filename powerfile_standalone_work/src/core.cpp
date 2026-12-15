@@ -187,10 +187,8 @@ void add_power_of_two(std::vector<uint64_t>& limbs,uint32_t exponent) {
 std::vector<uint8_t> integer_to_padded_block(const cpp_int& value, uint64_t valid_bits, uint32_t padding) {
     const cpp_int max_value=(cpp_int(1)<<kBlockBits)-1;
     if (value<0 || value>max_value) throw std::runtime_error("Tổng số hạng vượt 2^24 bit.");
-    if (padding) {
-        const cpp_int mask=(cpp_int(1)<<padding)-1;
-        if ((value & mask)!=0) throw std::runtime_error("Các bit padding cuối block không bằng 0.");
-    }
+    if (padding && value!=0 && boost::multiprecision::lsb(value)<padding)
+        throw std::runtime_error("Các bit padding cuối block không bằng 0.");
     std::vector<uint8_t> packed;
     boost::multiprecision::export_bits(value,std::back_inserter(packed),8,true);
     if (packed.size()>kBlockBytes) throw std::runtime_error("Block sau giải mã vượt 2 MiB.");
